@@ -1,30 +1,43 @@
 {
-  "app_name": "Template",
-  "package_name": "template_app",
-  "version": "0.2.1",
-  "description": "Template Application for CardputerZero",
-
+  "app_name": "ClaudeZero",
+  "package_name": "claude_zero",
+  "version": "0.1.0",
+  "description": "Claude Zero AI chat and approval terminal for CardputerZero",
   "store": {
-    "summary": "TODO: one line about your app (placeholders are auto-rejected)",
-    "description": "TODO: a longer description for the store detail page. Every TODO field in this store section must be replaced before publishing — the store validator rejects unedited template metadata.",
-    "categories": ["TODO: pick 1-2 real categories from docs/APP_BUILDER_JSON.md"],
-    "screenshots": [
-      "screenshot/app-simulator-dark-darwin.png",
-      "screenshot/app-simulator-light-darwin.png"
+    "summary": "Cardputer Zero 上的 AI 对话、供应商配置与工具审批终端",
+    "description": "ClaudeZero 把自定义 AI 供应商接入 Cardputer Zero：支持 Anthropic Messages 与 OpenAI Chat Completions 两种协议、流式输出、会话历史、测试连接，以及带风险分级和逐次确认的工具审批。可通过电脑端桥接服务在批准后访问工作区文件并执行命令，也可仅使用设备本地工具。密钥和桥接令牌保存在受限文件中，不写入日志。",
+    "categories": [
+      "AI",
+      "Development"
     ],
-    "icon": "assets/images/template.png",
-    "license": "TODO: an SPDX id, e.g. MIT",
-    "source_repo": "https://github.com/CardputerZero/Template",
-    "author": { "github": "TODO-your-github-login", "display_name": "TODO: Your Name" },
+    "screenshots": [
+      "screenshot/store-01-sessions.png",
+      "screenshot/store-02-chat.png",
+      "screenshot/store-03-providers.png",
+      "screenshot/store-04-approval.png"
+    ],
+    "icon": "assets/images/claude-zero.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/LoSeitall/claude-zero",
+    "author": {
+      "github": "LoSeitall",
+      "display_name": "Ren Jie"
+    },
     "share_code": "TODO",
     "permissions": {
       "camera": false,
       "microphone": false,
       "imu": false,
-      "network": false,
+      "network": true,
       "additional_hardware": false,
       "background_service": false,
       "external_display": false
+    },
+    "locales": {
+      "zh-CN": {
+        "title": "Claude Zero",
+        "summary": "Cardputer Zero 上的 AI 对话、供应商配置与工具审批终端"
+      }
     }
   }
 }

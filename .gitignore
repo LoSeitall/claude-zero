@@ -151,3 +151,7 @@ TODO
 
 # Wiki
 wiki
+
+# Python
+__pycache__/
+*.pyc

@@ -1,22 +1,85 @@
 /*
- * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * Claude Zero
  *
  * SPDX-License-Identifier: MIT
  */
 
 #pragma once
 
+#include <cstddef>
+#include <string>
+#include <vector>
+
 namespace model {
 
 enum class AppPage {
-    Apple  = 0,
-    Butter = 1,
+    Sessions       = 0,
+    Chat           = 1,
+    Providers      = 2,
+    ProviderEdit   = 3,
+    TestConnection = 4,
+    Settings       = 5,
+    Pairing        = 6,
+    Bridge         = 7,
+};
+
+enum class ChatRole {
+    User,
+    Assistant,
+    Tool,
+    Error,
+};
+
+struct ProviderProfile {
+    std::string id;
+    std::string name;
+    std::string protocol;
+    std::string base_url;
+    std::string model;
+    std::string auth_type{"x-api-key"};
+    std::string api_key;
+    std::string status{"可用"};
+    int max_tokens{4096};
+    int context_window{128000};
+    bool supports_tools{true};
+    bool supports_reasoning{true};
+    bool available{true};
+};
+
+struct SessionSummary {
+    std::string id;
+    std::string title;
+    std::string preview;
+    std::string time;
+};
+
+struct AppSettings {
+    int request_timeout_seconds{120};
+    int max_output_tokens{4096};
+    int max_tool_rounds{6};
+    std::string log_level{"info"};
+};
+
+struct BridgeConfig {
+    bool enabled{false};
+    std::string url;
+    std::string token;
+};
+
+struct ChatLine {
+    ChatRole role{ChatRole::Assistant};
+    std::string text;
+    std::string thinking;
+    std::string tool_name;
+    bool tool_done{true};
+    bool tool_denied{false};
 };
 
 class BaseModel {
 public:
+    BaseModel();
+
     const char* app_title() const;
-    const char* greeting() const;
 
     bool dark_mode() const;
     void set_dark_mode(bool enabled);
@@ -24,11 +87,77 @@ public:
 
     AppPage current_page() const;
     void set_current_page(AppPage page);
-    void toggle_page();
+    AppPage previous_page() const;
+
+    std::vector<ProviderProfile>& providers();
+    const std::vector<ProviderProfile>& providers() const;
+    ProviderProfile* active_provider();
+    const ProviderProfile* active_provider() const;
+    ProviderProfile* selected_provider();
+    const ProviderProfile* selected_provider() const;
+    int active_provider_index() const;
+    int selected_provider_index() const;
+    void select_provider(int index);
+    void move_provider_selection(int delta);
+    bool set_active_provider(int index);
+    void add_provider(const ProviderProfile& profile);
+    void set_providers(std::vector<ProviderProfile> profiles, const std::string& active_id);
+    void remove_provider(int index);
+
+    std::vector<SessionSummary>& sessions();
+    const std::vector<SessionSummary>& sessions() const;
+    SessionSummary* selected_session();
+    const SessionSummary* selected_session() const;
+    int selected_session_index() const;
+    void select_session(int index);
+    void move_session_selection(int delta);
+    void remove_session(int index);
+    void new_session();
+
+    std::vector<ChatLine>& chat_lines();
+    const std::vector<ChatLine>& chat_lines() const;
+    void clear_chat();
+    std::string current_session_id() const;
+    void set_current_session_id(const std::string& id);
+    std::string chat_title() const;
+    bool generating() const;
+    void set_generating(bool generating);
+
+    AppSettings& settings();
+    const AppSettings& settings() const;
+
+    BridgeConfig& bridge_config();
+    const BridgeConfig& bridge_config() const;
+
+    int test_step() const;
+    void set_test_step(int step);
+    bool test_success() const;
+    void set_test_success(bool success);
+    std::string test_error() const;
+    void set_test_error(const std::string& error);
 
 private:
-    bool dark_mode_ = false;
-    AppPage current_page_ = AppPage::Apple;
+    bool dark_mode_{true};
+    AppPage current_page_{AppPage::Sessions};
+    AppPage previous_page_{AppPage::Sessions};
+
+    std::vector<ProviderProfile> providers_;
+    int active_provider_{0};
+    int selected_provider_{0};
+
+    std::vector<SessionSummary> sessions_;
+    int selected_session_{0};
+
+    std::vector<ChatLine> chat_lines_;
+    std::string current_session_id_;
+    bool generating_{false};
+
+    AppSettings settings_;
+    BridgeConfig bridge_config_;
+
+    int test_step_{0};
+    bool test_success_{false};
+    std::string test_error_;
 };
 
 } // namespace model

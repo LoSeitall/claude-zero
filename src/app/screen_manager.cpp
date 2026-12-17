@@ -1,13 +1,19 @@
 /*
- * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * Claude Zero
  *
  * SPDX-License-Identifier: MIT
  */
 
 #include "screen_manager.h"
 
-#include "apple_screen.h"
-#include "butter_screen.h"
+#include "bridge_screen.h"
+#include "chat_screen.h"
+#include "pairing_screen.h"
+#include "provider_edit_screen.h"
+#include "provider_list_screen.h"
+#include "session_list_screen.h"
+#include "settings_screen.h"
+#include "test_connection_screen.h"
 
 namespace app {
 namespace {
@@ -53,18 +59,6 @@ void ScreenManager::start() {
                                                          nullptr);
 }
 
-void ScreenManager::show_apple_screen() {
-    load_screen(std::make_unique<screen::AppleScreen>(view_model_, assets_));
-    loaded_page_ = model::AppPage::Apple;
-    has_loaded_page_ = true;
-}
-
-void ScreenManager::show_butter_screen() {
-    load_screen(std::make_unique<screen::ButterScreen>(view_model_, assets_));
-    loaded_page_ = model::AppPage::Butter;
-    has_loaded_page_ = true;
-}
-
 void ScreenManager::request_page(model::AppPage page) {
     requested_page_ = page;
 
@@ -82,12 +76,43 @@ void ScreenManager::flush_requested_page() {
         return;
     }
 
-    if (requested_page_ == model::AppPage::Butter) {
-        show_butter_screen();
-        return;
-    }
+    show_page(requested_page_);
+}
 
-    show_apple_screen();
+void ScreenManager::show_page(model::AppPage page) {
+    switch (page) {
+        case model::AppPage::Chat:
+            load_screen(std::make_unique<screen::ChatScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Providers:
+            load_screen(std::make_unique<screen::ProviderListScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::ProviderEdit:
+            load_screen(std::make_unique<screen::ProviderEditScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::TestConnection:
+            load_screen(std::make_unique<screen::TestConnectionScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Settings:
+            load_screen(std::make_unique<screen::SettingsScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Pairing:
+            load_screen(std::make_unique<screen::PairingScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Bridge:
+            load_screen(std::make_unique<screen::BridgeScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Sessions:
+        default:
+            load_screen(std::make_unique<screen::SessionListScreen>(view_model_, assets_));
+            break;
+    }
+    loaded_page_ = page;
+    has_loaded_page_ = true;
+}
+
+bool ScreenManager::handle_key(uint32_t key, bool long_pressed) {
+    return current_screen_ && current_screen_->handle_key(key, long_pressed);
 }
 
 lv_obj_t* ScreenManager::current_screen() const {

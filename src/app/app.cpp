@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * Claude Zero
  *
  * SPDX-License-Identifier: MIT
  */
@@ -8,11 +8,12 @@
 
 #include "application_config.h"
 #include "asset_manager.h"
-#include "help_popup.h"
 #include "logger.h"
 #include "linux_input.h"
 #include "screenshot_service.h"
 #include "screen_manager.h"
+#include "provider_store.h"
+#include "session_store.h"
 #include "base_viewmodel.h"
 #include "theme.h"
 #include "toast.h"
@@ -47,7 +48,7 @@
 #endif
 
 #ifndef APP_CONFIG_FILE
-#define APP_CONFIG_FILE "template-app.conf"
+#define APP_CONFIG_FILE "claude-zero.conf"
 #endif
 
 namespace app {
@@ -72,13 +73,13 @@ std::string writable_config_path() {
     if (const char* xdg_config_home = std::getenv("XDG_CONFIG_HOME")) {
         const std::filesystem::path root(xdg_config_home);
         if (!root.empty() && root.is_absolute()) {
-            return (root / "template-app" / "template-app.conf").string();
+            return (root / "claude-zero" / "claude-zero.conf").string();
         }
     }
     if (const char* home = std::getenv("HOME")) {
         const std::filesystem::path root(home);
         if (!root.empty() && root.is_absolute()) {
-            return (root / ".config" / "template-app" / "template-app.conf").string();
+            return (root / ".config" / "claude-zero" / "claude-zero.conf").string();
         }
     }
     return APP_CONFIG_FILE;
@@ -103,19 +104,21 @@ void persist_dark_mode_observer(lv_observer_t* observer, lv_subject_t* subject) 
         LOG_INFO("saved config: {} (dark_mode={})",
                  persistence->config_path,
                  config.dark_mode ? "yes" : "no");
-    } else {
+    }
+    else {
         LOG_WARN("failed to save config {}: {}", persistence->config_path, error);
     }
 }
 
 class ShortcutController {
 public:
-    ShortcutController(viewmodel::BaseViewModel& view_model, AssetManager& assets)
+    ShortcutController(viewmodel::BaseViewModel& view_model,
+                       ScreenManager& screen_manager,
+                       AssetManager& assets)
         : view_model_(view_model),
-          toast_(std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model, assets)),
-          help_popup_(std::make_unique<view::widgets::HelpPopup>(lv_layer_top(), view_model, assets)) {
+          screen_manager_(screen_manager),
+          toast_(std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model, assets)) {
         toast_->build();
-        help_popup_->build();
         platform::set_global_key_listener(global_key_listener, this);
         platform::set_key_release_listener(key_release_listener, this);
     }
@@ -132,7 +135,7 @@ private:
                 const auto result = platform::screenshot::capture_active_screen();
                 if (result.success) {
                     LOG_INFO("screenshot saved: {}", result.path);
-                    toast_->show_highlighted("Saved to ",
+                    toast_->show_highlighted("截图已保存到 ",
                                              result.path,
                                              "",
                                              view::widgets::ToastTone::Success,
@@ -141,7 +144,7 @@ private:
                 }
                 else {
                     LOG_WARN("screenshot failed: {}", result.error);
-                    toast_->show("Screenshot failed: " + result.error,
+                    toast_->show("截图失败：" + result.error,
                                  view::widgets::ToastTone::Error,
                                  3200);
                 }
@@ -150,66 +153,45 @@ private:
         }
 
         if (key == platform::kKeyHelp) {
+            if (!long_pressed && screen_manager_.handle_key(key, false)) {
+                return true;
+            }
             if (!long_pressed) {
-                toast_->hide();
-                if (help_popup_->visible()) {
-                    help_popup_->hide();
-                }
-                else {
-                    help_popup_->show(view_model_.current_page());
-                }
+                toast_->show("Esc 返回 · 长按 Esc 退出", view::widgets::ToastTone::Default, 2400);
             }
             return true;
         }
 
-        if (help_popup_->visible()) {
-            if (key == LV_KEY_ESC && !long_pressed) {
-                help_popup_->hide();
-            }
-            return true;
-        }
-
-        const bool is_escape = key == LV_KEY_ESC;
-        const bool is_home_exit_key =
-            key == '4' &&
-            ((!long_pressed && view_model_.current_page() == model::AppPage::Apple) ||
-             (long_pressed && exit_key_pressed_ == key));
-        if (!is_escape && !is_home_exit_key) {
-            return false;
-        }
-
-        if (long_pressed) {
-            if (exit_key_pressed_ == key && exit_armed_) {
+        if (key == LV_KEY_ESC) {
+            if (long_pressed) {
                 toast_->hide();
                 view_model_.request_quit();
+                return true;
             }
-        }
-        else {
-            exit_key_pressed_ = key;
-            exit_armed_ = view_model_.current_page() == model::AppPage::Apple;
-            if (exit_armed_) {
-                toast_->show_persistent_highlighted("Hold ",
-                                                    "ESC",
-                                                    " to exit",
+            if (screen_manager_.handle_key(key, false)) {
+                return true;
+            }
+            if (view_model_.current_page() == model::AppPage::Sessions) {
+                exit_hint_active_ = true;
+                toast_->show_persistent_highlighted("长按 ",
+                                                    "Esc",
+                                                    " 退出",
                                                     view::widgets::ToastTone::Warning);
+                return true;
             }
+            exit_hint_active_ = false;
+            view_model_.back();
+            return true;
         }
-        return true;
+
+        return screen_manager_.handle_key(key, long_pressed);
     }
 
     void handle_release(uint32_t key) {
-        if (key != exit_key_pressed_) {
-            return;
-        }
-
-        if (exit_armed_) {
+        if (key == LV_KEY_ESC && exit_hint_active_) {
+            exit_hint_active_ = false;
             toast_->hide();
-        } else if (key == LV_KEY_ESC &&
-                   view_model_.current_page() == model::AppPage::Butter) {
-            view_model_.show_apple_page();
         }
-        exit_key_pressed_ = 0;
-        exit_armed_ = false;
     }
 
     static bool global_key_listener(uint32_t key,
@@ -228,10 +210,9 @@ private:
     }
 
     viewmodel::BaseViewModel& view_model_;
+    ScreenManager& screen_manager_;
     std::unique_ptr<view::widgets::Toast> toast_;
-    std::unique_ptr<view::widgets::HelpPopup> help_popup_;
-    uint32_t exit_key_pressed_{0};
-    bool exit_armed_{false};
+    bool exit_hint_active_{false};
 };
 
 #if !USE_DESKTOP
@@ -270,7 +251,7 @@ lv_display_t* init_device_display() {
 
 int Application::run() {
     logger::Logger::init();
-    logger::Logger::set_tag("template");
+    logger::Logger::set_tag("claude-zero");
 
     lv_init();
 
@@ -280,6 +261,37 @@ int Application::run() {
     }
 
     viewmodel::BaseViewModel view_model;
+    {
+        std::string provider_error;
+        if (storage::load_providers(view_model.model(), provider_error)) {
+            LOG_INFO("loaded providers from {}", storage::config_directory());
+        }
+        else {
+            LOG_INFO("provider config not loaded ({}); using defaults", provider_error);
+        }
+        const auto& log_level = view_model.model().settings().log_level;
+        if (log_level == "debug" || log_level == "DEBUG") {
+            logger::Logger::set_level(logger::LogLevel::DEBUG);
+        }
+        else if (log_level == "warn" || log_level == "WARN") {
+            logger::Logger::set_level(logger::LogLevel::WARN);
+        }
+        else if (log_level == "error" || log_level == "ERROR") {
+            logger::Logger::set_level(logger::LogLevel::ERROR);
+        }
+        else {
+            logger::Logger::set_level(logger::LogLevel::INFO);
+        }
+        std::string session_error;
+        if (storage::load_sessions(view_model.model(), session_error)) {
+            LOG_INFO("loaded {} sessions from {}",
+                     view_model.model().sessions().size(),
+                     storage::sessions_directory());
+        }
+        else {
+            LOG_INFO("no sessions loaded ({}); starting empty", session_error);
+        }
+    }
     const std::string user_config_path = writable_config_path();
     std::string loaded_config_path = APP_CONFIG_FILE;
     if (user_config_path != APP_CONFIG_FILE) {
@@ -296,7 +308,8 @@ int Application::run() {
         LOG_INFO("loaded config: {} (dark_mode={})",
                  loaded_config_path,
                  config.dark_mode ? "yes" : "no");
-    } else {
+    }
+    else {
         LOG_WARN("failed to load config {}: {}; using defaults", loaded_config_path, config_error);
     }
 
@@ -322,7 +335,7 @@ int Application::run() {
 
     ScreenManager screen_manager(view_model, assets);
     screen_manager.start();
-    ShortcutController shortcuts(view_model, assets);
+    ShortcutController shortcuts(view_model, screen_manager, assets);
 
     DarkModePersistence dark_mode_persistence{user_config_path, view_model.is_dark_mode()};
     auto* dark_mode_observer = lv_subject_add_observer(view_model.dark_mode_subject(),

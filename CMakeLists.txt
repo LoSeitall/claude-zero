@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(template_app VERSION 0.2.1 LANGUAGES C CXX)
+project(claude_zero VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(USE_DESKTOP ON CACHE BOOL "Build the desktop emulator target with LVGL SDL support")
 set(APP_NAME "${PROJECT_NAME}" CACHE STRING "Application name used for installed asset lookup")
 set(APP_ASSETS_ROOT "" CACHE PATH "Optional runtime assets root. Expected subdirectories include fonts/")
-set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/template-app.conf on device")
+set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/claude-zero.conf on device")
 set(APP_KEY_INPUT_DEVICE "" CACHE STRING "Optional Linux evdev keyboard/keypad device path, e.g. /dev/input/event0")
 set(APP_FRAMEBUFFER_DEVICE "/dev/fb0" CACHE STRING "Linux framebuffer device path used by embedded builds")
 set(APP_DRM_DEVICE "/dev/dri/card0" CACHE STRING "Linux DRM device path used when APP_USE_DRM=ON")
@@ -33,9 +33,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Export compile_commands.json" F
 
 if(NOT APP_CONFIG_FILE)
     if(USE_DESKTOP)
-        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/template-app.conf")
+        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/claude-zero.conf")
     else()
-        set(APP_CONFIG_FILE "/etc/template-app.conf")
+        set(APP_CONFIG_FILE "/etc/claude-zero.conf")
     endif()
 endif()
 
@@ -447,6 +447,39 @@ target_include_directories(${PROJECT_NAME}_model
 )
 
 # ====================================================
+# Services (storage + network)
+# ====================================================
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
+pkg_check_modules(CURLPP REQUIRED IMPORTED_TARGET libcurl)
+
+file(GLOB_RECURSE SERVICE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/storage/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/storage/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/net/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/net/*.cpp"
+)
+
+add_library(${PROJECT_NAME}_services
+    STATIC
+    ${SERVICE_SOURCES}
+)
+
+target_include_directories(${PROJECT_NAME}_services
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/storage"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/net"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/model"
+)
+
+target_link_libraries(${PROJECT_NAME}_services
+    PUBLIC
+        ${PROJECT_NAME}_model
+        PkgConfig::JSONC
+        PkgConfig::CURLPP
+)
+
+# ====================================================
 # View sources
 # ====================================================
 file(GLOB_RECURSE REACTIVE_SOURCES CONFIGURE_DEPENDS
@@ -492,6 +525,8 @@ target_include_directories(${PROJECT_NAME}_view
         ${CMAKE_CURRENT_SOURCE_DIR}/src/viewmodel
         ${CMAKE_CURRENT_SOURCE_DIR}/src/model
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/storage
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/net
 )
 
 target_link_libraries(${PROJECT_NAME}_view
@@ -499,6 +534,7 @@ target_link_libraries(${PROJECT_NAME}_view
         lvgl
         ${PROJECT_NAME}_reactive
         ${PROJECT_NAME}_platform
+        ${PROJECT_NAME}_services
 )
 
 # ====================================================
@@ -564,6 +600,11 @@ target_link_libraries(logger
         ${PLATFORM_LIBS}
 )
 
+target_link_libraries(${PROJECT_NAME}_services
+    PUBLIC
+        logger
+)
+
 add_library(${PROJECT_NAME}_core STATIC
     ${APP_SOURCES}
 )
@@ -578,6 +619,8 @@ target_include_directories(${PROJECT_NAME}_core
         ${CMAKE_CURRENT_SOURCE_DIR}/src/viewmodel
         ${CMAKE_CURRENT_SOURCE_DIR}/src/model
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/storage
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/net
 )
 
 target_compile_definitions(${PROJECT_NAME}_core
@@ -595,6 +638,7 @@ target_link_libraries(${PROJECT_NAME}_core
     PUBLIC
         lvgl
         logger
+        ${PROJECT_NAME}_services
         ${PROJECT_NAME}_view
         ${PROJECT_NAME}_viewmodel
         ${PROJECT_NAME}_platform

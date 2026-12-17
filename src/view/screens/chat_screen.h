@@ -1,0 +1,107 @@
+/*
+ * Claude Zero
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#include "base_screen.h"
+#include "provider_client.h"
+
+#include <atomic>
+#include <cstddef>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace screen {
+
+class ChatScreen : public BaseScreen {
+public:
+    ChatScreen(viewmodel::BaseViewModel& view_model, app::AssetManager& assets);
+    ~ChatScreen() override;
+
+    bool handle_key(uint32_t key, bool long_pressed) override;
+
+protected:
+    void build_content(lv_obj_t* content) override;
+
+private:
+    struct StreamEvent {
+        enum class Kind { Text, Reasoning, ToolStart, ToolDelta, ToolEnd, Error, Done };
+        Kind kind{Kind::Text};
+        std::string data;
+        std::string tool_id;
+        std::string tool_name;
+        int tool_index{-1};
+    };
+
+    void rebuild_messages();
+    void append_message_block(const model::ChatLine& line, bool last);
+    void send_message();
+    void retry_last();
+    void start_stream();
+    void begin_round();
+    void stop_stream(bool user_cancelled);
+    void drain_events();
+    void push_event(StreamEvent event);
+    void handle_stream_done();
+    void finish_tool_phase();
+    void process_next_approval();
+    void resolve_current_tool(bool approved, bool allow_session);
+    void show_approval();
+    void rebuild_approval_card();
+    void close_approval();
+    bool bridge_ready();
+    void start_bridge_tool(const net::ToolCall& call);
+    void cancel_tool_execution();
+    static void tool_timer_cb(lv_timer_t* timer);
+    void update_streaming_label();
+    void update_thinking_label();
+    void persist_line(const model::ChatLine& line);
+    void update_session_summary(const model::ChatLine& line, long long timestamp_ms);
+    void persist_pending_assistant();
+    static void stream_timer_cb(lv_timer_t* timer);
+    static void approval_timer_cb(lv_timer_t* timer);
+
+    lv_obj_t* messages_{nullptr};
+    lv_obj_t* composer_{nullptr};
+    lv_obj_t* input_{nullptr};
+    lv_obj_t* last_text_label_{nullptr};
+    lv_obj_t* last_thinking_label_{nullptr};
+    lv_obj_t* approval_overlay_{nullptr};
+    lv_obj_t* approval_card_{nullptr};
+    lv_timer_t* stream_timer_{nullptr};
+    lv_timer_t* approval_timer_{nullptr};
+    lv_timer_t* tool_timer_{nullptr};
+    std::thread worker_;
+    std::thread tool_thread_;
+    std::mutex tool_mutex_;
+    bool tool_result_done_{false};
+    bool tool_running_{false};
+    net::ToolResult tool_result_;
+    std::atomic<bool> cancel_{false};
+    std::mutex queue_mutex_;
+    std::vector<StreamEvent> events_;
+    std::vector<net::ChatMessage> conversation_;
+    std::map<int, net::ToolCall> stream_tools_;
+    std::vector<net::ToolCall> pending_tools_;
+    std::vector<int> pending_tool_line_indexes_;
+    std::set<std::string> session_allowed_tools_;
+    std::size_t approval_index_{0};
+    int tool_round_{0};
+    int approval_focus_{0};
+    int approval_seconds_{0};
+    bool approval_detail_{false};
+    bool stream_finished_{false};
+    bool assistant_persisted_{false};
+    bool thinking_expanded_{false};
+    bool context_trimmed_{false};
+    bool retry_available_{false};
+};
+
+} // namespace screen

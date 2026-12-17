@@ -1,15 +1,17 @@
 /*
- * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * Claude Zero
  *
  * SPDX-License-Identifier: MIT
  */
 
 #pragma once
 
-#include "subjects.h"
 #include "base_model.h"
+#include "subjects.h"
 
 #include "lvgl.h"
+
+#include <string>
 
 namespace viewmodel {
 
@@ -21,13 +23,15 @@ public:
     BaseViewModel(const BaseViewModel&) = delete;
     BaseViewModel& operator=(const BaseViewModel&) = delete;
 
+    model::BaseModel& model();
+    const model::BaseModel& model() const;
+
     lv_subject_t* title_subject();
-    lv_subject_t* greeting_subject();
+    lv_subject_t* status_subject();
+    lv_subject_t* hint_subject();
+    lv_subject_t* hints_subject();
     lv_subject_t* dark_mode_subject();
     lv_subject_t* current_page_subject();
-    lv_subject_t* counter_subject();
-    lv_subject_t* bold_text_subject();
-    lv_subject_t* info_visible_subject();
     lv_subject_t* quit_requested_subject();
 
     bool is_dark_mode() const;
@@ -35,27 +39,56 @@ public:
     void toggle_dark_mode();
 
     model::AppPage current_page() const;
-    void show_apple_page();
-    void show_butter_page();
-    void toggle_page();
-    void increment_counter();
-    void decrement_counter();
-    void toggle_bold_text();
-    void toggle_info();
+    void show_page(model::AppPage page);
+    void back();
     void request_quit();
 
+    void set_title(const char* title);
+    void set_status(const char* status);
+    void set_hint(const char* hint);
+    void set_hints(const char* hints);
+    void refresh_status();
+
+    void show_sessions();
+    void open_selected_session();
+    void new_session();
+    void show_providers();
+    void edit_selected_provider();
+    void set_provider_edit_new(bool is_new);
+    bool provider_edit_new() const;
+    void test_selected_provider();
+    void show_settings();
+    void show_pairing();
+    void show_bridge();
+
+    void select_next_provider();
+    void select_previous_provider();
+    bool set_selected_provider_active();
+    void select_next_session();
+    void select_previous_session();
+
+    void append_user_message(const std::string& text);
+    void append_assistant_message(const std::string& text);
+    void append_assistant_delta(const std::string& text);
+    void append_error_message(const std::string& text);
+    void finish_assistant_message();
+
+    void start_connection_test();
+    void finish_connection_test(bool success, const std::string& error);
+
 private:
-    void publish_all();
+    void publish_page();
+    model::AppPage page_parent(model::AppPage page) const;
 
     model::BaseModel model_;
-    reactive::StringSubject<32> title_subject_;
-    reactive::StringSubject<32> greeting_subject_;
+    reactive::StringSubject<64> title_subject_;
+    reactive::StringSubject<64> status_subject_;
+    reactive::StringSubject<128> hint_subject_;
+    reactive::StringSubject<160> hints_subject_;
     reactive::BoolSubject dark_mode_subject_;
     reactive::IntSubject current_page_subject_;
-    reactive::IntSubject counter_subject_;
-    reactive::BoolSubject bold_text_subject_;
-    reactive::BoolSubject info_visible_subject_;
     reactive::BoolSubject quit_requested_subject_;
+    bool provider_edit_new_{false};
 };
 
 } // namespace viewmodel

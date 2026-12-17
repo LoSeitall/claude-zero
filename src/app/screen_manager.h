@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ * Claude Zero
  *
  * SPDX-License-Identifier: MIT
  */
@@ -24,21 +24,21 @@ public:
     ScreenManager& operator=(const ScreenManager&) = delete;
 
     void start();
-    void show_apple_screen();
-    void show_butter_screen();
     void request_page(model::AppPage page);
     void flush_requested_page();
     lv_obj_t* current_screen() const;
+    bool handle_key(uint32_t key, bool long_pressed);
 
 private:
     void load_screen(std::unique_ptr<screen::BaseScreen> next_screen);
+    void show_page(model::AppPage page);
 
     viewmodel::BaseViewModel& view_model_;
     AssetManager& assets_;
     std::unique_ptr<screen::BaseScreen> current_screen_;
     lv_observer_t* page_observer_ = nullptr;
-    model::AppPage requested_page_ = model::AppPage::Apple;
-    model::AppPage loaded_page_ = model::AppPage::Apple;
+    model::AppPage requested_page_ = model::AppPage::Sessions;
+    model::AppPage loaded_page_ = model::AppPage::Sessions;
     bool has_loaded_page_ = false;
     bool page_switch_scheduled_ = false;
 };
