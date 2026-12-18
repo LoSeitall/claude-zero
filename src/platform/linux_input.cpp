@@ -46,6 +46,7 @@ struct EvdevKeypad {
     bool router_event_pending{false};
     uint32_t router_key{0};
     bool router_pressed{false};
+    bool shift_pressed{false};
 };
 #endif
 
@@ -183,32 +184,135 @@ void key_event_cb(lv_event_t* event) {
 }
 
 #if !USE_DESKTOP
-uint32_t map_evdev_key(uint16_t code) {
+char evdev_letter(uint16_t code) {
+    switch (code) {
+        case KEY_Q: return 'q';
+        case KEY_W: return 'w';
+        case KEY_E: return 'e';
+        case KEY_R: return 'r';
+        case KEY_T: return 't';
+        case KEY_Y: return 'y';
+        case KEY_U: return 'u';
+        case KEY_I: return 'i';
+        case KEY_O: return 'o';
+        case KEY_P: return 'p';
+        case KEY_A: return 'a';
+        case KEY_S: return 's';
+        case KEY_D: return 'd';
+        case KEY_F: return 'f';
+        case KEY_G: return 'g';
+        case KEY_H: return 'h';
+        case KEY_J: return 'j';
+        case KEY_K: return 'k';
+        case KEY_L: return 'l';
+        case KEY_Z: return 'z';
+        case KEY_X: return 'x';
+        case KEY_C: return 'c';
+        case KEY_V: return 'v';
+        case KEY_B: return 'b';
+        case KEY_N: return 'n';
+        case KEY_M: return 'm';
+        default: return 0;
+    }
+}
+
+uint32_t map_evdev_key(uint16_t code, bool shift) {
     switch (code) {
         case KEY_ESC:
             return LV_KEY_ESC;
+        case KEY_TAB:
+            return shift ? LV_KEY_PREV : LV_KEY_NEXT;
+        case KEY_BACKSPACE:
+            return LV_KEY_BACKSPACE;
+        case KEY_DELETE:
+            return LV_KEY_DEL;
+        case KEY_ENTER:
+        case KEY_KPENTER:
+            return LV_KEY_ENTER;
+        case KEY_UP:
+            return LV_KEY_UP;
+        case KEY_DOWN:
+            return LV_KEY_DOWN;
         case KEY_LEFT:
             return LV_KEY_LEFT;
         case KEY_RIGHT:
             return LV_KEY_RIGHT;
-        case KEY_Z:
-            return 'z';
-        case KEY_C:
-            return 'c';
-        case KEY_4:
-            return '4';
-        case KEY_5:
-            return '5';
-        case KEY_6:
-            return '6';
-        case KEY_7:
-            return '7';
-        case KEY_8:
-            return '8';
+        case KEY_HOME:
+            return LV_KEY_HOME;
+        case KEY_END:
+            return LV_KEY_END;
+        case KEY_PAGEUP:
+            return LV_KEY_PREV;
+        case KEY_PAGEDOWN:
+            return LV_KEY_NEXT;
+        case KEY_SPACE:
+            return ' ';
         case KEY_SYSRQ:
             return kKeyPrintScreen;
         case KEY_HELP:
+        case KEY_F1:
             return kKeyHelp;
+        default:
+            break;
+    }
+
+    if (const char letter = evdev_letter(code)) {
+        return shift ? static_cast<uint32_t>(letter - 'a' + 'A')
+                     : static_cast<uint32_t>(letter);
+    }
+
+    switch (code) {
+        case KEY_1: return shift ? '!' : '1';
+        case KEY_2: return shift ? '@' : '2';
+        case KEY_3: return shift ? '#' : '3';
+        case KEY_4: return shift ? '$' : '4';
+        case KEY_5: return shift ? '%' : '5';
+        case KEY_6: return shift ? '^' : '6';
+        case KEY_7: return shift ? '&' : '7';
+        case KEY_8: return shift ? '*' : '8';
+        case KEY_9: return shift ? '(' : '9';
+        case KEY_0: return shift ? ')' : '0';
+        default:
+            break;
+    }
+
+    // The built-in TCA8418 keyboard emits these codes from its Sym layer.
+    // They match the legacy Cardputer Zero keymap used by APPLaunch.
+    switch (code) {
+        case KEY_MINUS: return shift ? '_' : '-';
+        case KEY_EQUAL: return shift ? '+' : '=';
+        case KEY_LEFTBRACE: return '!';
+        case KEY_RIGHTBRACE: return '@';
+        case KEY_SEMICOLON: return '#';
+        case KEY_APOSTROPHE: return '$';
+        case KEY_GRAVE: return '%';
+        case KEY_BACKSLASH: return '^';
+        case KEY_COMMA: return '&';
+        case KEY_DOT: return '*';
+        case KEY_SLASH: return '(';
+        case KEY_MUHENKAN: return ')';
+        case KEY_KPASTERISK: return '~';
+        case KEY_NUMLOCK: return '`';
+        case KEY_SCROLLLOCK: return '_';
+        case KEY_KP7: return '-';
+        case KEY_KP8: return '+';
+        case KEY_KP9: return '=';
+        case KEY_KPMINUS: return '[';
+        case KEY_KP4: return ']';
+        case KEY_KP5: return '{';
+        case KEY_KP6: return '}';
+        case KEY_KP1: return ';';
+        case KEY_KP2: return ':';
+        case KEY_KP3: return '\'';
+        case KEY_KP0: return '"';
+        case KEY_KPDOT: return '<';
+        case KEY_ZENKAKUHANKAKU: return '>';
+        case KEY_102ND: return '\\';
+        case KEY_RO: return '|';
+        case KEY_KATAKANA: return ',';
+        case KEY_HIRAGANA: return '.';
+        case KEY_HENKAN: return '/';
+        case KEY_KATAKANAHIRAGANA: return '?';
         default:
             return 0;
     }
@@ -244,7 +348,22 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             continue;
         }
 
-        const auto key = map_evdev_key(input.code);
+        // Shift is reported as its own key by the built-in keyboard; use it
+        // to produce uppercase letters and shifted symbols ourselves.
+        if (input.code == KEY_LEFTSHIFT || input.code == KEY_RIGHTSHIFT) {
+            if (input.value != 2) {
+                keypad->shift_pressed = input.value != 0;
+            }
+            continue;
+        }
+
+        // The TCA8418 driver turns Sym/Fn combinations into the actual layer
+        // keycodes before reporting them. Ignore the modifier keys themselves.
+        if (input.code == KEY_CD || input.code == KEY_DVD) {
+            continue;
+        }
+
+        const auto key = map_evdev_key(input.code, keypad->shift_pressed);
         if (!key || input.value == 2) {
             continue;
         }

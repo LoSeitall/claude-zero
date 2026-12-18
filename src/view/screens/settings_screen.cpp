@@ -87,7 +87,7 @@ void SettingsScreen::rebuild_rows() {
         settings.log_level,
         "打开  ›",
         bridge_value,
-        "v0.1.0",
+        "v0.1.1",
     };
     const char* labels[kRowCount] = {"供应商管理",
                                      "当前供应商",
