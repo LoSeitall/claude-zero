@@ -65,9 +65,9 @@ void BridgeScreen::rebuild_form() {
     input_ = nullptr;
 
     const char* labels[] = {"启用桥接", "地址", "令牌", "连接测试", "保存配置"};
-    const auto* label_font = load_font(assets(), 8);
-    const auto* value_font = load_font(assets(), 9);
-    const auto* mono_font = load_font(assets(), 8);
+    const auto* label_font = load_font(assets(), 9);
+    const auto* value_font = load_font(assets(), 10);
+    const auto* mono_font = load_font(assets(), 9);
 
     for (int i = 0; i < 5; ++i) {
         auto* row = lv_obj_create(form_);
@@ -106,7 +106,7 @@ void BridgeScreen::rebuild_form() {
             else {
                 lv_textarea_set_placeholder_text(value, "ws://电脑IP:8765/ws");
             }
-            lv_obj_set_height(value, 16);
+            lv_obj_set_height(value, 18);
             lv_obj_set_flex_grow(value, 1);
             lv_obj_set_style_bg_color(value, claude::color(claude::kPanelDark), 0);
             lv_obj_set_style_bg_opa(value, LV_OPA_COVER, 0);
@@ -115,9 +115,9 @@ void BridgeScreen::rebuild_form() {
             lv_obj_set_style_radius(value, 3, 0);
             lv_obj_set_style_text_font(value, mono_font, 0);
             lv_obj_set_style_text_color(value, claude::color(claude::kTextPrimary), 0);
-            lv_obj_set_style_pad_all(value, 3, 0);
-            lv_obj_set_style_pad_top(value, 2, 0);
+            lv_obj_set_style_pad_all(value, 2, 0);
             lv_obj_set_style_pad_left(value, 5, 0);
+            lv_obj_set_scrollbar_mode(value, LV_SCROLLBAR_MODE_OFF);
             lv_textarea_set_text(value, i == 1 ? working_.url.c_str() : working_.token.c_str());
             lv_group_add_obj(group(), value);
             lv_group_focus_obj(value);
@@ -151,7 +151,7 @@ void BridgeScreen::rebuild_form() {
                                  : (test_running_ ? claude::kAccent : claude::kTextSecondary);
             }
             else {
-                lv_label_set_text(text, "保存并返回  ›");
+                lv_label_set_text(text, "保存并返回  >");
                 color = claude::kAccent;
             }
             lv_obj_set_style_text_font(text, i == 0 ? value_font : load_font(assets(), 8), 0);
@@ -162,7 +162,7 @@ void BridgeScreen::rebuild_form() {
 
             if (i == 0) {
                 auto* arrow = lv_label_create(value);
-                lv_label_set_text(arrow, "▾");
+                lv_label_set_text(arrow, "切换");
                 lv_obj_set_style_text_font(arrow, value_font, 0);
                 lv_obj_set_style_text_color(arrow, claude::color(claude::kTextDim), 0);
             }
@@ -171,7 +171,7 @@ void BridgeScreen::rebuild_form() {
 
     auto* note = lv_label_create(form_);
     lv_label_set_text(note, "令牌只写入 0600 权限的 secrets.json，不写入日志");
-    lv_obj_set_style_text_font(note, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(note, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(note, claude::color(claude::kTextDim), 0);
     lv_obj_set_style_pad_top(note, 2, 0);
 }
@@ -354,12 +354,12 @@ void BridgeScreen::open_discard_confirm() {
 
     auto* text = lv_label_create(card);
     lv_label_set_text(text, "有未保存的桥接修改，放弃修改？");
-    lv_obj_set_style_text_font(text, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_font(text, load_font(assets(), 10, true), 0);
     lv_obj_set_style_text_color(text, claude::color(claude::kTextPrimary), 0);
 
     auto* hint = lv_label_create(card);
     lv_label_set_text(hint, "Enter 放弃    Esc 继续编辑");
-    lv_obj_set_style_text_font(hint, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(hint, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(hint, claude::color(claude::kTextDim), 0);
 
     lv_obj_move_foreground(discard_confirm_);

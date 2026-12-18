@@ -41,6 +41,7 @@ private:
     };
 
     void rebuild_messages();
+    void scroll_to_latest();
     void append_message_block(const model::ChatLine& line, bool last);
     void send_message();
     void retry_last();
@@ -67,6 +68,7 @@ private:
     void persist_pending_assistant();
     static void stream_timer_cb(lv_timer_t* timer);
     static void approval_timer_cb(lv_timer_t* timer);
+    static void screen_loaded_cb(lv_event_t* event);
 
     lv_obj_t* messages_{nullptr};
     lv_obj_t* composer_{nullptr};
@@ -102,6 +104,7 @@ private:
     bool thinking_expanded_{false};
     bool context_trimmed_{false};
     bool retry_available_{false};
+    bool auto_scroll_{true};
 };
 
 } // namespace screen

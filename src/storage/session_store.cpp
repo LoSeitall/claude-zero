@@ -170,12 +170,14 @@ ScannedSession scan_session_file(const std::filesystem::path& path) {
         json_object_put(obj);
     }
 
-    result.summary.title = !first_user.empty()
-                               ? truncate_utf8(first_user, kMaxTitleBytes)
-                               : (!title.empty() ? truncate_utf8(title, kMaxTitleBytes)
-                                                 : "新的会话");
+    result.summary.title =
+        !first_user.empty()
+            ? truncate_utf8(single_line_utf8(first_user), kMaxTitleBytes)
+            : (!title.empty() ? truncate_utf8(single_line_utf8(title), kMaxTitleBytes)
+                              : "新的会话");
     result.summary.preview =
-        last_preview.empty() ? "还没有消息" : truncate_utf8(last_preview, kMaxPreviewBytes);
+        last_preview.empty() ? "还没有消息"
+                             : truncate_utf8(single_line_utf8(last_preview), kMaxPreviewBytes);
     result.summary.time =
         result.last_ts > 0
             ? format_relative_time(result.last_ts)
@@ -446,6 +448,26 @@ std::string truncate_utf8(const std::string& text, std::size_t max_bytes) {
         --cut;
     }
     return text.substr(0, cut) + "…";
+}
+
+std::string single_line_utf8(const std::string& text) {
+    std::string result;
+    result.reserve(text.size());
+    bool pending_space = false;
+    for (char c : text) {
+        const bool is_space = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
+                              c == '\v';
+        if (is_space) {
+            pending_space = !result.empty();
+            continue;
+        }
+        if (pending_space) {
+            result.push_back(' ');
+            pending_space = false;
+        }
+        result.push_back(c);
+    }
+    return result;
 }
 
 } // namespace storage

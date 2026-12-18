@@ -1,7 +1,7 @@
 {
   "app_name": "ClaudeZero",
   "package_name": "claude_zero",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "description": "Claude Zero AI chat and approval terminal for CardputerZero",
   "store": {
     "summary": "Cardputer Zero 上的 AI 对话、供应商配置与工具审批终端",

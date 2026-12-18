@@ -43,9 +43,9 @@ void SessionListScreen::build_content(lv_obj_t* content) {
     claude::strip(list_);
     lv_obj_set_size(list_, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_pad_hor(list_, 8, 0);
-    lv_obj_set_style_pad_ver(list_, 6, 0);
+    lv_obj_set_style_pad_ver(list_, 4, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
+    lv_obj_set_style_pad_row(list_, 1, 0);
 
     rebuild_rows(content);
 }
@@ -58,9 +58,9 @@ void SessionListScreen::rebuild_rows(lv_obj_t* content) {
     const auto& sessions = view_model().model().sessions();
     const int selected = view_model().model().selected_session_index();
 
-    const auto* title_font = load_font(assets(), 10);
-    const auto* preview_font = load_font(assets(), 8);
-    const auto* time_font = load_font(assets(), 8);
+    const auto* title_font = load_font(assets(), 10, true);
+    const auto* preview_font = load_font(assets(), 9);
+    const auto* time_font = load_font(assets(), 9);
 
     if (sessions.empty()) {
         auto* empty = lv_label_create(list_);
@@ -84,7 +84,7 @@ void SessionListScreen::rebuild_rows(lv_obj_t* content) {
         row.index = i;
         row.root = lv_obj_create(list_);
         claude::strip(row.root);
-        lv_obj_set_size(row.root, LV_PCT(100), 27);
+        lv_obj_set_size(row.root, LV_PCT(100), 30);
         lv_obj_set_style_radius(row.root, 4, 0);
         lv_obj_set_style_pad_hor(row.root, 6, 0);
         lv_obj_set_style_border_side(row.root, LV_BORDER_SIDE_LEFT, 0);
@@ -109,6 +109,7 @@ void SessionListScreen::rebuild_rows(lv_obj_t* content) {
         lv_obj_set_style_text_color(row.title, claude::color(claude::kTextPrimary), 0);
         lv_label_set_long_mode(row.title, LV_LABEL_LONG_DOT);
         lv_obj_set_width(row.title, 220);
+        lv_obj_set_height(row.title, title_font->line_height);
 
         row.preview = lv_label_create(body);
         lv_label_set_text(row.preview, session.preview.c_str());
@@ -116,6 +117,7 @@ void SessionListScreen::rebuild_rows(lv_obj_t* content) {
         lv_obj_set_style_text_color(row.preview, claude::color(claude::kTextSecondary), 0);
         lv_label_set_long_mode(row.preview, LV_LABEL_LONG_DOT);
         lv_obj_set_width(row.preview, 220);
+        lv_obj_set_height(row.preview, preview_font->line_height);
 
         row.time = lv_label_create(row.root);
         lv_label_set_text(row.time, session.time.c_str());
@@ -180,19 +182,19 @@ void SessionListScreen::open_delete_confirm() {
 
     auto* title = lv_label_create(card);
     lv_label_set_text(title, ("删除会话「" + session->title + "」？").c_str());
-    lv_obj_set_style_text_font(title, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_font(title, load_font(assets(), 10, true), 0);
     lv_obj_set_style_text_color(title, claude::color(claude::kDanger), 0);
 
     auto* detail = lv_label_create(card);
     lv_label_set_text(detail, "会话记录会从设备中移除，无法撤销。");
     lv_obj_set_width(detail, 240);
     lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(detail, load_font(assets(), 8), 0);
+    lv_obj_set_style_text_font(detail, load_font(assets(), 9), 0);
     lv_obj_set_style_text_color(detail, claude::color(claude::kTextSecondary), 0);
 
     auto* action = lv_label_create(card);
     lv_label_set_text(action, "Enter 确认删除    Esc 取消");
-    lv_obj_set_style_text_font(action, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(action, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(action, claude::color(claude::kTextDim), 0);
 
     lv_obj_move_foreground(delete_confirm_);

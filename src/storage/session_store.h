@@ -52,4 +52,7 @@ std::string format_relative_time(long long timestamp_ms);
 // Truncates a UTF-8 string on a codepoint boundary, appending "…" if cut.
 std::string truncate_utf8(const std::string& text, std::size_t max_bytes);
 
+// Collapses newlines and repeated whitespace into single spaces for one-line summaries.
+std::string single_line_utf8(const std::string& text);
+
 } // namespace storage

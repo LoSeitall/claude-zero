@@ -48,7 +48,7 @@ void ProviderListScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_pad_hor(list_, 8, 0);
     lv_obj_set_style_pad_ver(list_, 6, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list_, 2, 0);
+    lv_obj_set_style_pad_row(list_, 1, 0);
 
     rebuild_rows();
 }
@@ -61,10 +61,10 @@ void ProviderListScreen::rebuild_rows() {
     const int selected = view_model().model().selected_provider_index();
     const int active = view_model().model().active_provider_index();
 
-    const auto* name_font = load_font(assets(), 9, true);
-    const auto* line_font = load_font(assets(), 7);
-    const auto* tag_font = load_font(assets(), 6);
-    const auto* proto_font = load_font(assets(), 7);
+    const auto* name_font = load_font(assets(), 10, true);
+    const auto* line_font = load_font(assets(), 8);
+    const auto* tag_font = load_font(assets(), 7);
+    const auto* proto_font = load_font(assets(), 8);
 
     if (providers.empty()) {
         auto* empty = lv_label_create(list_);
@@ -88,7 +88,7 @@ void ProviderListScreen::rebuild_rows() {
         row.index = i;
         row.root = lv_obj_create(list_);
         claude::strip(row.root);
-        lv_obj_set_size(row.root, LV_PCT(100), 26);
+        lv_obj_set_size(row.root, LV_PCT(100), 29);
         lv_obj_set_style_radius(row.root, 4, 0);
         lv_obj_set_style_pad_hor(row.root, 5, 0);
         lv_obj_set_style_border_side(row.root, LV_BORDER_SIDE_LEFT, 0);
@@ -124,7 +124,7 @@ void ProviderListScreen::rebuild_rows() {
 
         auto* title_row = lv_obj_create(info);
         claude::strip(title_row);
-        lv_obj_set_size(title_row, LV_PCT(100), 11);
+        lv_obj_set_size(title_row, LV_PCT(100), 14);
         lv_obj_set_flex_flow(title_row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(title_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
@@ -250,19 +250,19 @@ void ProviderListScreen::open_delete_confirm() {
 
     auto* title = lv_label_create(card);
     lv_label_set_text(title, ("删除供应商「" + provider->name + "」？").c_str());
-    lv_obj_set_style_text_font(title, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_font(title, load_font(assets(), 10, true), 0);
     lv_obj_set_style_text_color(title, claude::color(claude::kDanger), 0);
 
     auto* detail = lv_label_create(card);
     lv_label_set_text(detail, "将同时移除该供应商已保存的密钥，无法撤销。");
     lv_obj_set_width(detail, 240);
     lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(detail, load_font(assets(), 8), 0);
+    lv_obj_set_style_text_font(detail, load_font(assets(), 9), 0);
     lv_obj_set_style_text_color(detail, claude::color(claude::kTextSecondary), 0);
 
     auto* action = lv_label_create(card);
     lv_label_set_text(action, "Enter 确认删除    Esc 取消");
-    lv_obj_set_style_text_font(action, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(action, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(action, claude::color(claude::kTextDim), 0);
 
     lv_obj_move_foreground(delete_confirm_);

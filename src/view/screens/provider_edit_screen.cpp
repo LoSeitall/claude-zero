@@ -68,9 +68,9 @@ void ProviderEditScreen::rebuild_form() {
     }
 
     const char* labels[] = {"名称", "协议", "地址", "模型", "密钥"};
-    const auto* label_font = load_font(assets(), 8);
-    const auto* value_font = load_font(assets(), 9);
-    const auto* mono_font = load_font(assets(), 8);
+    const auto* label_font = load_font(assets(), 9);
+    const auto* value_font = load_font(assets(), 10);
+    const auto* mono_font = load_font(assets(), 9);
 
     for (int i = 0; i < 5; ++i) {
         auto* row = lv_obj_create(form_);
@@ -106,7 +106,7 @@ void ProviderEditScreen::rebuild_form() {
                 lv_textarea_set_password_mode(value, true);
                 lv_textarea_set_placeholder_text(value, "输入 API Key");
             }
-            lv_obj_set_height(value, 16);
+            lv_obj_set_height(value, 18);
             lv_obj_set_flex_grow(value, 1);
             lv_obj_set_style_bg_color(value, claude::color(claude::kPanelDark), 0);
             lv_obj_set_style_bg_opa(value, LV_OPA_COVER, 0);
@@ -115,9 +115,9 @@ void ProviderEditScreen::rebuild_form() {
             lv_obj_set_style_radius(value, 3, 0);
             lv_obj_set_style_text_font(value, mono_font, 0);
             lv_obj_set_style_text_color(value, claude::color(claude::kTextPrimary), 0);
-            lv_obj_set_style_pad_all(value, 3, 0);
-            lv_obj_set_style_pad_top(value, 2, 0);
+            lv_obj_set_style_pad_all(value, 2, 0);
             lv_obj_set_style_pad_left(value, 5, 0);
+            lv_obj_set_scrollbar_mode(value, LV_SCROLLBAR_MODE_OFF);
             const char* current = i == 0 ? provider->name.c_str()
                                          : (i == 2 ? provider->base_url.c_str()
                                                    : (i == 3 ? provider->model.c_str()
@@ -150,7 +150,7 @@ void ProviderEditScreen::rebuild_form() {
             else {
                 lv_label_set_text(text, provider->api_key.empty()
                                             ? "未配置"
-                                            : "••••••••••••    已保存");
+                                            : "********    已保存");
             }
             lv_obj_set_style_text_font(text, value_font, 0);
             lv_obj_set_style_text_color(
@@ -163,7 +163,7 @@ void ProviderEditScreen::rebuild_form() {
 
             if (i == 1) {
                 auto* arrow = lv_label_create(value);
-                lv_label_set_text(arrow, "▾");
+                lv_label_set_text(arrow, "切换");
                 lv_obj_set_style_text_font(arrow, value_font, 0);
                 lv_obj_set_style_text_color(arrow, claude::color(claude::kTextDim), 0);
             }
@@ -172,7 +172,7 @@ void ProviderEditScreen::rebuild_form() {
 
     auto* note = lv_label_create(form_);
     lv_label_set_text(note, "路径自动补全，可覆盖请求头");
-    lv_obj_set_style_text_font(note, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(note, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(note, claude::color(claude::kTextDim), 0);
     lv_obj_set_style_pad_top(note, 2, 0);
 }
@@ -294,12 +294,12 @@ void ProviderEditScreen::open_discard_confirm() {
 
     auto* text = lv_label_create(card);
     lv_label_set_text(text, "有未保存的修改，放弃修改？");
-    lv_obj_set_style_text_font(text, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_font(text, load_font(assets(), 10, true), 0);
     lv_obj_set_style_text_color(text, claude::color(claude::kTextPrimary), 0);
 
     auto* hint = lv_label_create(card);
     lv_label_set_text(hint, "Enter 放弃    Esc 继续编辑");
-    lv_obj_set_style_text_font(hint, load_font(assets(), 7), 0);
+    lv_obj_set_style_text_font(hint, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(hint, claude::color(claude::kTextDim), 0);
 
     lv_obj_move_foreground(discard_confirm_);

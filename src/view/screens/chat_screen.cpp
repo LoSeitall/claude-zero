@@ -113,14 +113,16 @@ void ChatScreen::build_content(lv_obj_t* content) {
     claude::strip(messages_);
     lv_obj_set_size(messages_, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_pad_all(messages_, 6, 0);
-    lv_obj_set_style_pad_bottom(messages_, 28, 0);
+    lv_obj_set_style_pad_bottom(messages_, 32, 0);
     lv_obj_set_flex_flow(messages_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(messages_, 4, 0);
     lv_obj_set_scroll_dir(messages_, LV_DIR_VER);
+    lv_obj_add_flag(messages_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(messages_, LV_SCROLLBAR_MODE_OFF);
 
     composer_ = lv_obj_create(content);
     claude::strip(composer_);
-    lv_obj_set_size(composer_, LV_PCT(100), 24);
+    lv_obj_set_size(composer_, LV_PCT(100), 28);
     lv_obj_align(composer_, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(composer_, claude::color(claude::kBackground), 0);
     lv_obj_set_style_bg_opa(composer_, LV_OPA_COVER, 0);
@@ -133,13 +135,13 @@ void ChatScreen::build_content(lv_obj_t* content) {
 
     auto* prompt = lv_label_create(composer_);
     lv_label_set_text(prompt, ">");
-    lv_obj_set_style_text_font(prompt, load_font(assets(), 10, true), 0);
+    lv_obj_set_style_text_font(prompt, load_font(assets(), 11, true), 0);
     lv_obj_set_style_text_color(prompt, claude::color(claude::kAccent), 0);
 
     input_ = lv_textarea_create(composer_);
     lv_textarea_set_one_line(input_, true);
     lv_textarea_set_placeholder_text(input_, "输入消息…");
-    lv_obj_set_height(input_, 20);
+    lv_obj_set_height(input_, 22);
     lv_obj_set_flex_grow(input_, 1);
     lv_obj_set_style_bg_color(input_, claude::color(claude::kPanelDark), 0);
     lv_obj_set_style_bg_opa(input_, LV_OPA_COVER, 0);
@@ -147,17 +149,28 @@ void ChatScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_border_width(input_, 1, 0);
     lv_obj_set_style_border_side(input_, LV_BORDER_SIDE_FULL, 0);
     lv_obj_set_style_radius(input_, 4, 0);
-    lv_obj_set_style_text_font(input_, load_font(assets(), 9), 0);
+    lv_obj_set_style_text_font(input_, load_font(assets(), 10), 0);
     lv_obj_set_style_text_color(input_, claude::color(claude::kTextPrimary), 0);
     lv_obj_set_style_text_color(input_, claude::color(claude::kTextDim),
                                 LV_PART_TEXTAREA_PLACEHOLDER);
-    lv_obj_set_style_pad_all(input_, 4, 0);
-    lv_obj_set_style_pad_top(input_, 3, 0);
+    lv_obj_set_style_pad_top(input_, 2, 0);
+    lv_obj_set_style_pad_bottom(input_, 2, 0);
+    lv_obj_set_style_pad_left(input_, 5, 0);
+    lv_obj_set_style_pad_right(input_, 3, 0);
+    lv_obj_set_scrollbar_mode(input_, LV_SCROLLBAR_MODE_OFF);
 
     lv_group_add_obj(group(), input_);
     lv_group_focus_obj(input_);
+    lv_obj_add_event_cb(root(), screen_loaded_cb, LV_EVENT_SCREEN_LOADED, this);
 
     rebuild_messages();
+}
+
+void ChatScreen::screen_loaded_cb(lv_event_t* event) {
+    auto* screen = static_cast<ChatScreen*>(lv_event_get_user_data(event));
+    if (screen && screen->auto_scroll_) {
+        screen->scroll_to_latest();
+    }
 }
 
 void ChatScreen::rebuild_messages() {
@@ -167,6 +180,7 @@ void ChatScreen::rebuild_messages() {
     lv_obj_clean(messages_);
     last_text_label_ = nullptr;
     last_thinking_label_ = nullptr;
+    auto_scroll_ = true;
 
     const auto& lines = view_model().model().chat_lines();
     if (lines.empty()) {
@@ -179,7 +193,7 @@ void ChatScreen::rebuild_messages() {
                                        : "未配置供应商\n返回后按 P 配置供应商");
         lv_obj_set_width(empty, LV_PCT(100));
         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_font(empty, load_font(assets(), 9), 0);
+        lv_obj_set_style_text_font(empty, load_font(assets(), 10), 0);
         lv_obj_set_style_text_color(empty, claude::color(claude::kTextDim), 0);
         lv_obj_set_style_pad_top(empty, 36, 0);
         return;
@@ -189,22 +203,27 @@ void ChatScreen::rebuild_messages() {
         lv_label_set_text(notice, "已省略较早内容");
         lv_obj_set_width(notice, LV_PCT(100));
         lv_obj_set_style_text_align(notice, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_font(notice, load_font(assets(), 7), 0);
+        lv_obj_set_style_text_font(notice, load_font(assets(), 8), 0);
         lv_obj_set_style_text_color(notice, claude::color(claude::kWarning), 0);
     }
     for (std::size_t i = 0; i < lines.size(); ++i) {
         append_message_block(lines[i], i + 1 == lines.size());
     }
-    lv_obj_update_layout(messages_);
-    if (lv_obj_get_child_count(messages_) > 0) {
-        lv_obj_scroll_to_view(lv_obj_get_child(messages_, -1), LV_ANIM_OFF);
+    scroll_to_latest();
+}
+
+void ChatScreen::scroll_to_latest() {
+    if (!messages_ || !lv_obj_is_valid(messages_)) {
+        return;
     }
+    lv_obj_update_layout(messages_);
+    lv_obj_scroll_to_y(messages_, LV_COORD_MAX, LV_ANIM_OFF);
 }
 
 void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
     const bool generating = view_model().model().generating();
-    const auto* font = load_font(assets(), 9);
-    const auto* mono = load_font(assets(), 8);
+    const auto* font = load_font(assets(), 10);
+    const auto* mono = load_font(assets(), 9);
 
     if (line.role == model::ChatRole::User) {
         auto* block = lv_obj_create(messages_);
@@ -229,7 +248,7 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
     if (line.role == model::ChatRole::Tool) {
         auto* chip = lv_obj_create(messages_);
         claude::strip(chip);
-        lv_obj_set_size(chip, LV_PCT(100), 15);
+        lv_obj_set_size(chip, LV_PCT(100), 18);
         lv_obj_set_style_bg_color(chip, claude::color(claude::kPanelDark), 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(chip, claude::color(claude::kBorder), 0);
@@ -257,11 +276,11 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
 
         auto* status = lv_label_create(chip);
         if (line.tool_denied) {
-            lv_label_set_text(status, "✕");
+            lv_label_set_text(status, "×");
             lv_obj_set_style_text_color(status, claude::color(claude::kDanger), 0);
         }
         else if (line.tool_done) {
-            lv_label_set_text(status, "✓");
+            lv_label_set_text(status, "√");
             lv_obj_set_style_text_color(status, claude::color(claude::kSuccess), 0);
         }
         else {
@@ -282,9 +301,26 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
         return;
     }
 
-    auto* meta = lv_obj_create(messages_);
+    auto* card = lv_obj_create(messages_);
+    claude::strip(card);
+    lv_obj_set_width(card, LV_PCT(100));
+    lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(card, claude::color(claude::kStatusBar), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(card, claude::color(claude::kAccent), 0);
+    lv_obj_set_style_border_width(card, 2, 0);
+    lv_obj_set_style_border_side(card, LV_BORDER_SIDE_LEFT, 0);
+    lv_obj_set_style_radius(card, 5, 0);
+    lv_obj_set_style_pad_top(card, 4, 0);
+    lv_obj_set_style_pad_bottom(card, 4, 0);
+    lv_obj_set_style_pad_left(card, 6, 0);
+    lv_obj_set_style_pad_right(card, 6, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(card, 3, 0);
+
+    auto* meta = lv_obj_create(card);
     claude::strip(meta);
-    lv_obj_set_size(meta, LV_PCT(100), 11);
+    lv_obj_set_size(meta, LV_PCT(100), 14);
     lv_obj_set_flex_flow(meta, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(meta, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
@@ -292,7 +328,7 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
 
     auto* who = lv_label_create(meta);
     lv_label_set_text(who, "Claude");
-    lv_obj_set_style_text_font(who, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_font(who, load_font(assets(), 10, true), 0);
     lv_obj_set_style_text_color(who, claude::color(claude::kTextPrimary), 0);
 
     if (!line.thinking.empty()) {
@@ -301,8 +337,8 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
         lv_label_set_text_fmt(thinking,
                               "思考 %zu 字 %s",
                               count,
-                              thinking_expanded_ ? "▾" : "▸");
-        lv_obj_set_style_text_font(thinking, load_font(assets(), 8), 0);
+                              thinking_expanded_ ? "收起" : "展开");
+        lv_obj_set_style_text_font(thinking, load_font(assets(), 9), 0);
         lv_obj_set_style_text_color(thinking, claude::color(claude::kTool), 0);
         lv_obj_set_style_bg_color(thinking, claude::color(claude::kStatusBar), 0);
         lv_obj_set_style_bg_opa(thinking, LV_OPA_COVER, 0);
@@ -314,7 +350,7 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
     }
 
     if (last && thinking_expanded_ && !line.thinking.empty()) {
-        auto* panel = lv_obj_create(messages_);
+        auto* panel = lv_obj_create(card);
         claude::strip(panel);
         lv_obj_set_width(panel, LV_PCT(100));
         lv_obj_set_height(panel, LV_SIZE_CONTENT);
@@ -331,14 +367,14 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
         lv_label_set_text(note, line.thinking.c_str());
         lv_obj_set_width(note, LV_PCT(100));
         lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(note, load_font(assets(), 8), 0);
+        lv_obj_set_style_text_font(note, load_font(assets(), 9), 0);
         lv_obj_set_style_text_color(note, claude::color(claude::kTextSecondary), 0);
     }
 
-    auto* label = lv_label_create(messages_);
+    auto* label = lv_label_create(card);
     std::string display = line.text;
     if (last && generating) {
-        display += "▍";
+        display += "|";
     }
     lv_label_set_text(label, display.c_str());
     lv_obj_set_width(label, LV_PCT(100));
@@ -380,6 +416,7 @@ void ChatScreen::send_message() {
     assistant_persisted_ = false;
     retry_available_ = false;
     thinking_expanded_ = false;
+    auto_scroll_ = true;
     view_model().model().set_generating(true);
     view_model().set_hint("正在生成…");
     view_model().set_hints("Esc 停止");
@@ -420,6 +457,7 @@ void ChatScreen::retry_last() {
     assistant_persisted_ = false;
     retry_available_ = false;
     thinking_expanded_ = false;
+    auto_scroll_ = true;
     view_model().model().set_generating(true);
     view_model().set_hint("正在重试…");
     view_model().set_hints("Esc 停止");
@@ -1188,19 +1226,16 @@ void ChatScreen::update_streaming_label() {
         if (!lines.empty()) {
             std::string display = lines.back().text;
             if (view_model().model().generating()) {
-                display += "▍";
+                display += "|";
             }
             lv_label_set_text(last_text_label_, display.c_str());
         }
     }
     update_thinking_label();
-    if (!messages_) {
+    if (!messages_ || !auto_scroll_) {
         return;
     }
-    lv_obj_update_layout(messages_);
-    if (last_text_label_ && lv_obj_is_valid(last_text_label_)) {
-        lv_obj_scroll_to_view(last_text_label_, LV_ANIM_OFF);
-    }
+    scroll_to_latest();
 }
 
 void ChatScreen::update_thinking_label() {
@@ -1215,7 +1250,7 @@ void ChatScreen::update_thinking_label() {
     lv_label_set_text_fmt(last_thinking_label_,
                           "思考 %zu 字 %s",
                           count,
-                          thinking_expanded_ ? "▾" : "▸");
+                          thinking_expanded_ ? "收起" : "展开");
 }
 
 void ChatScreen::persist_line(const model::ChatLine& line) {
@@ -1252,13 +1287,14 @@ void ChatScreen::update_session_summary(const model::ChatLine& line, long long t
     }
     if (line.role == model::ChatRole::User && !line.text.empty() &&
         (it->title == "新的会话" || it->title.empty())) {
-        it->title = storage::truncate_utf8(line.text, 42);
+        it->title = storage::truncate_utf8(storage::single_line_utf8(line.text), 42);
     }
     if (line.role == model::ChatRole::Assistant && !line.thinking.empty() && line.text.empty()) {
-        it->preview = storage::truncate_utf8("思考：" + line.thinking, 72);
+        it->preview =
+            storage::truncate_utf8(storage::single_line_utf8("思考：" + line.thinking), 72);
     }
     else if (!line.text.empty()) {
-        it->preview = storage::truncate_utf8(line.text, 72);
+        it->preview = storage::truncate_utf8(storage::single_line_utf8(line.text), 72);
     }
     it->time = storage::format_relative_time(timestamp_ms);
 }
@@ -1379,10 +1415,14 @@ bool ChatScreen::handle_key(uint32_t key, bool long_pressed) {
             return true;
         }
         case LV_KEY_UP:
-            lv_obj_scroll_by(messages_, 0, 18, LV_ANIM_OFF);
+            auto_scroll_ = false;
+            lv_obj_scroll_by_bounded(messages_, 0, 18, LV_ANIM_OFF);
             return true;
         case LV_KEY_DOWN:
-            lv_obj_scroll_by(messages_, 0, -18, LV_ANIM_OFF);
+            lv_obj_scroll_by_bounded(messages_, 0, -18, LV_ANIM_OFF);
+            if (messages_ && lv_obj_get_scroll_bottom(messages_) <= 1) {
+                auto_scroll_ = true;
+            }
             return true;
         case LV_KEY_RIGHT:
         case LV_KEY_LEFT: {

@@ -42,7 +42,7 @@ void HintBar::build() {
     lv_obj_set_style_pad_hor(core_obj_, 8, 0);
 
     auto* left = lv_label_create(core_obj_);
-    lv_obj_set_style_text_font(left, load_font(assets_, 8), 0);
+    lv_obj_set_style_text_font(left, load_font(assets_, 9), 0);
     lv_obj_set_style_text_color(left, claude::color(claude::kTextDim), 0);
     lv_obj_align(left, LV_ALIGN_LEFT_MID, 0, 0);
     lv_label_set_long_mode(left, LV_LABEL_LONG_DOT);
@@ -50,7 +50,7 @@ void HintBar::build() {
     reactive::bind_label_text(left, view_model_.hint_subject());
 
     auto* right = lv_label_create(core_obj_);
-    lv_obj_set_style_text_font(right, load_font(assets_, 8), 0);
+    lv_obj_set_style_text_font(right, load_font(assets_, 9), 0);
     lv_obj_set_style_text_color(right, claude::color(claude::kTextDim), 0);
     lv_obj_align(right, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_label_set_long_mode(right, LV_LABEL_LONG_DOT);

@@ -63,6 +63,9 @@ void SettingsScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_pad_ver(list_, 6, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list_, 2, 0);
+    lv_obj_set_scroll_dir(list_, LV_DIR_VER);
+    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
 
     rebuild_rows();
 }
@@ -78,16 +81,16 @@ void SettingsScreen::rebuild_rows() {
     const auto* active = view_model().model().active_provider();
     const auto& bridge = view_model().model().bridge_config();
     const std::string bridge_value =
-        !bridge.enabled ? "未开启  ›" : (bridge.url.empty() ? "未配置  ›" : "已开启  ›");
+        !bridge.enabled ? "未开启  >" : (bridge.url.empty() ? "未配置  >" : "已开启  >");
     const std::string values[kRowCount] = {
-        "进入  ›",
+        "进入  >",
         active ? active->name : "未配置",
         std::to_string(settings.request_timeout_seconds) + " 秒",
         std::to_string(settings.max_output_tokens),
         settings.log_level,
-        "打开  ›",
+        "打开  >",
         bridge_value,
-        "v0.1.1",
+        "v0.1.3",
     };
     const char* labels[kRowCount] = {"供应商管理",
                                      "当前供应商",
@@ -115,13 +118,13 @@ void SettingsScreen::rebuild_rows() {
 
         auto* label = lv_label_create(row);
         lv_label_set_text(label, labels[i]);
-        lv_obj_set_style_text_font(label, load_font(assets(), 9), 0);
+        lv_obj_set_style_text_font(label, load_font(assets(), 10), 0);
         lv_obj_set_style_text_color(label, claude::color(claude::kTextPrimary), 0);
         lv_obj_set_flex_grow(label, 1);
 
         auto* value = lv_label_create(row);
         lv_label_set_text(value, values[i].c_str());
-        lv_obj_set_style_text_font(value, load_font(assets(), 8), 0);
+        lv_obj_set_style_text_font(value, load_font(assets(), 9), 0);
         lv_obj_set_style_text_color(
             value,
             claude::color((i == 0 || i == 1 || i == 5 || i == 6) ? claude::kAccent

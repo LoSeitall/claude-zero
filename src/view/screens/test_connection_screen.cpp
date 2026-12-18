@@ -241,13 +241,13 @@ void TestConnectionScreen::refresh() {
     for (int i = 0; i < 4; ++i) {
         auto& row = rows_[i];
         if (failed_ && i >= step_) {
-            lv_label_set_text(row.icon, i == step_ ? "✗" : "");
+            lv_label_set_text(row.icon, i == step_ ? "×" : "");
             lv_obj_set_style_text_color(
                 row.icon, claude::color(i == step_ ? claude::kDanger : claude::kTextDim), 0);
             continue;
         }
         if (i < step_) {
-            lv_label_set_text(row.icon, "✓");
+            lv_label_set_text(row.icon, "√");
             lv_obj_set_style_text_color(row.icon, claude::color(claude::kSuccess), 0);
             lv_label_set_text(row.value, "");
             lv_obj_set_style_text_color(row.value, claude::color(0x9DD8B6), 0);
@@ -296,7 +296,7 @@ void TestConnectionScreen::finish() {
         refresh();
         const char* values[4] = {dns_text, tls_text, "通过", "可用 · 支持工具"};
         for (int i = 0; i < 4; ++i) {
-            lv_label_set_text(rows_[i].icon, "✓");
+            lv_label_set_text(rows_[i].icon, "√");
             lv_obj_set_style_text_color(rows_[i].icon, claude::color(claude::kSuccess), 0);
             lv_label_set_text(rows_[i].value, values[i]);
             lv_obj_set_style_text_color(rows_[i].value, claude::color(0x9DD8B6), 0);
@@ -324,13 +324,13 @@ void TestConnectionScreen::finish() {
         refresh();
         for (int i = 0; i < 4; ++i) {
             if (i < step_) {
-                lv_label_set_text(rows_[i].icon, "✓");
+                lv_label_set_text(rows_[i].icon, "√");
                 lv_obj_set_style_text_color(rows_[i].icon, claude::color(claude::kSuccess), 0);
                 lv_label_set_text(rows_[i].value, i == 0 ? dns_text : (i == 1 ? tls_text : "通过"));
                 lv_obj_set_style_text_color(rows_[i].value, claude::color(0x9DD8B6), 0);
             }
             else if (i == step_) {
-                lv_label_set_text(rows_[i].icon, "✗");
+                lv_label_set_text(rows_[i].icon, "×");
                 lv_obj_set_style_text_color(rows_[i].icon, claude::color(claude::kDanger), 0);
                 lv_label_set_text(rows_[i].value, "失败");
                 lv_obj_set_style_text_color(rows_[i].value, claude::color(claude::kDanger), 0);

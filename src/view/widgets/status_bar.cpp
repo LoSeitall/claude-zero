@@ -74,7 +74,7 @@ void StatusBar::build() {
     lv_obj_set_style_bg_color(dot, claude::color(claude::kAccent), 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
 
-    auto* title = make_label(left, "", load_font(assets_, 10, true), claude::kTextPrimary);
+    auto* title = make_label(left, "", load_font(assets_, 11, true), claude::kTextPrimary);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_obj_set_width(title, 150);
     reactive::bind_label_text(title, view_model_.title_subject());
@@ -94,13 +94,13 @@ void StatusBar::build() {
     lv_obj_set_style_bg_color(status_dot, claude::color(claude::kSuccess), 0);
     lv_obj_set_style_bg_opa(status_dot, LV_OPA_COVER, 0);
 
-    auto* status = make_label(right, "", load_font(assets_, 9), claude::kTextSecondary);
+    auto* status = make_label(right, "", load_font(assets_, 10), claude::kTextSecondary);
     lv_label_set_long_mode(status, LV_LABEL_LONG_DOT);
     lv_obj_set_width(status, 72);
     lv_obj_set_style_text_align(status, LV_TEXT_ALIGN_RIGHT, 0);
     reactive::bind_label_text(status, view_model_.status_subject());
 
-    time_label_ = make_label(right, "00:00", load_font(assets_, 9), claude::kTextSecondary);
+    time_label_ = make_label(right, "00:00", load_font(assets_, 10), claude::kTextSecondary);
     refresh_time();
     timer_ = lv_timer_create(refresh_time_cb, 30000, this);
 }

@@ -33,8 +33,10 @@ namespace {
 #if !USE_DESKTOP
 constexpr const char* kNotoSansCjkRegular =
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
-constexpr const char* kNotoSansCjkBold =
+constexpr const char* kNotoSansCjkMedium =
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc";
+constexpr const char* kNotoSansCjkBold =
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc";
 #endif
 
 bool path_exists(const std::filesystem::path& path) {
@@ -167,18 +169,26 @@ lv_font_t* AssetManager::load_font(const std::filesystem::path& file_name, uint3
 
 lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight weight) {
 #if USE_DESKTOP
-    const char* path = weight == StandardFontWeight::Regular
-                           ? "/System/Library/Fonts/STHeiti Light.ttc"
-                           : "/System/Library/Fonts/STHeiti Medium.ttc";
+    // Medium strokes stay readable at the 8-10 px sizes used by the UI.
+    const char* path = "/System/Library/Fonts/STHeiti Medium.ttc";
     auto* font = load_font(path, size);
     if (font) {
         font->fallback = fallback_font(size);
     }
     return font;
 #else
-    const char* path = weight == StandardFontWeight::Regular
-                           ? kNotoSansCjkRegular
-                           : kNotoSansCjkBold;
+    const char* path = kNotoSansCjkRegular;
+    if (weight == StandardFontWeight::Bold) {
+        if (path_exists(kNotoSansCjkBold)) {
+            path = kNotoSansCjkBold;
+        }
+        else if (path_exists(kNotoSansCjkMedium)) {
+            path = kNotoSansCjkMedium;
+        }
+    }
+    else if (path_exists(kNotoSansCjkMedium)) {
+        path = kNotoSansCjkMedium;
+    }
     auto* font = load_font(path, size);
     if (font) {
         font->fallback = fallback_font(size);
