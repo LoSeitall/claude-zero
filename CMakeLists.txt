@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(claude_zero VERSION 0.1.3 LANGUAGES C CXX)
+project(claude_zero VERSION 0.1.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -458,6 +458,8 @@ file(GLOB_RECURSE SERVICE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/storage/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/net/*.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/net/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ime/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ime/*.cpp"
 )
 
 add_library(${PROJECT_NAME}_services
@@ -470,6 +472,7 @@ target_include_directories(${PROJECT_NAME}_services
         "${CMAKE_CURRENT_SOURCE_DIR}/src/storage"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/net"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/model"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/ime"
 )
 
 target_link_libraries(${PROJECT_NAME}_services
@@ -477,6 +480,7 @@ target_link_libraries(${PROJECT_NAME}_services
         ${PROJECT_NAME}_model
         PkgConfig::JSONC
         PkgConfig::CURLPP
+        ZLIB::ZLIB
 )
 
 # ====================================================
@@ -527,6 +531,7 @@ target_include_directories(${PROJECT_NAME}_view
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform
         ${CMAKE_CURRENT_SOURCE_DIR}/src/storage
         ${CMAKE_CURRENT_SOURCE_DIR}/src/net
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/ime
 )
 
 target_link_libraries(${PROJECT_NAME}_view

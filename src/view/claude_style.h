@@ -42,6 +42,14 @@ inline void strip(lv_obj_t* object) {
     lv_obj_clear_flag(object, LV_OBJ_FLAG_SCROLLABLE);
 }
 
+// LVGL's default theme draws a primary-color outline around focused textareas.
+// Our screens use their own border colors, so disable that outline on the
+// keyboard focus and edited states.
+inline void strip_textarea_outline(lv_obj_t* object) {
+    lv_obj_set_style_outline_width(object, 0, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(object, 0, LV_STATE_EDITED);
+}
+
 inline const lv_font_t* fallback_font(uint32_t size) {
     if (size <= 10) {
         return &lv_font_montserrat_10;

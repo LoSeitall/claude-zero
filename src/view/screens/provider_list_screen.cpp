@@ -46,7 +46,7 @@ void ProviderListScreen::build_content(lv_obj_t* content) {
     claude::strip(list_);
     lv_obj_set_size(list_, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_pad_hor(list_, 8, 0);
-    lv_obj_set_style_pad_ver(list_, 6, 0);
+    lv_obj_set_style_pad_ver(list_, 4, 0);
     lv_obj_set_flex_flow(list_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list_, 1, 0);
 
@@ -88,7 +88,7 @@ void ProviderListScreen::rebuild_rows() {
         row.index = i;
         row.root = lv_obj_create(list_);
         claude::strip(row.root);
-        lv_obj_set_size(row.root, LV_PCT(100), 29);
+        lv_obj_set_size(row.root, LV_PCT(100), 30);
         lv_obj_set_style_radius(row.root, 4, 0);
         lv_obj_set_style_pad_hor(row.root, 5, 0);
         lv_obj_set_style_border_side(row.root, LV_BORDER_SIDE_LEFT, 0);
@@ -135,7 +135,8 @@ void ProviderListScreen::rebuild_rows() {
         lv_obj_set_style_text_font(name, name_font, 0);
         lv_obj_set_style_text_color(name, claude::color(claude::kTextPrimary), 0);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(name, 70);
+        lv_obj_set_width(name, 90);
+        lv_obj_set_height(name, name_font->line_height);
 
         auto* tag = lv_label_create(title_row);
         lv_label_set_text(tag, protocol_label(provider.protocol));
@@ -169,8 +170,9 @@ void ProviderListScreen::rebuild_rows() {
         lv_label_set_text(detail, detail_text.c_str());
         lv_obj_set_style_text_font(detail, line_font, 0);
         lv_obj_set_style_text_color(detail, claude::color(claude::kTextSecondary), 0);
-        lv_obj_set_width(detail, 190);
+        lv_obj_set_width(detail, 195);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(detail, line_font->line_height);
 
         auto* proto = lv_label_create(row.root);
         lv_label_set_text(proto, provider.supports_tools ? "工具 开启" : "工具 关闭");

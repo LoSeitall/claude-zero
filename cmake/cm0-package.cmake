@@ -50,6 +50,10 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/images"
     PATTERN ".DS_Store" EXCLUDE
 )
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/ime/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/ime"
+    PATTERN ".DS_Store" EXCLUDE
+)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/share/images"
     FILES_MATCHING
@@ -72,6 +76,10 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LICENSE.txt"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
     RENAME "third-party-assets-license.txt"
+)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/ime/LICENSE.txt"
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}"
+    RENAME "third-party-ime-license.txt"
 )
 
 set(CPACK_GENERATOR "DEB")

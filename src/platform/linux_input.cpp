@@ -31,6 +31,8 @@ uint32_t press_started_at = 0;
 bool long_press_sent = false;
 bool pressed_key_consumed = false;
 lv_timer_t* long_press_timer = nullptr;
+lv_indev_t* suspended_indev = nullptr;
+lv_group_t* suspended_group = nullptr;
 KeyReleaseListener key_release_listener = nullptr;
 void* key_release_listener_user_data = nullptr;
 GlobalKeyListener global_key_listener = nullptr;
@@ -125,19 +127,61 @@ void ensure_long_press_timer() {
     }
 }
 
+// LVGL's keypad input device forwards every key to the focused object of its
+// group after LV_EVENT_KEY, even if the application already handled the key.
+// Temporarily detach the group before handing the key to the application so
+// consumed keys (for example IME letters and digit candidates) never reach a
+// focused textarea as well.
+void suspend_group(lv_indev_t* indev) {
+    if (!indev) {
+        return;
+    }
+    auto* group = lv_indev_get_group(indev);
+    if (!group) {
+        return;
+    }
+    suspended_indev = indev;
+    suspended_group = group;
+    lv_indev_set_group(indev, nullptr);
+}
+
+void restore_group() {
+    if (!suspended_indev) {
+        return;
+    }
+    auto* indev = suspended_indev;
+    auto* group = suspended_group;
+    suspended_indev = nullptr;
+    suspended_group = nullptr;
+    if (lv_indev_get_group(indev) == nullptr && lv_group_get_default() == group) {
+        lv_indev_set_group(indev, group);
+    }
+}
+
 void route_key_state(uint32_t key, bool pressed) {
     const bool new_hold = pressed && (!last_key_pressed || pressed_key != key);
     if (new_hold) {
         pressed_key = key;
         press_started_at = lv_tick_get();
         long_press_sent = false;
+        auto* indev = lv_indev_active();
+        suspend_group(indev);
         pressed_key_consumed = emit_global_key(key, false);
-        ensure_long_press_timer();
-        if (!pressed_key_consumed) {
+        if (pressed_key_consumed) {
+            // The screen may have switched and assigned a new group while
+            // handling the key; suspend that group too until release.
+            if (indev && lv_indev_get_group(indev) != nullptr) {
+                suspend_group(indev);
+            }
+        }
+        else {
+            restore_group();
             dispatch_nav_key(key);
         }
+        ensure_long_press_timer();
     }
     else if (!pressed && last_key_pressed && pressed_key == key) {
+        restore_group();
         if (key_release_listener) {
             key_release_listener(key, describe_key(key), key_release_listener_user_data);
         }

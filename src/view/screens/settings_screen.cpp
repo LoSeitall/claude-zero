@@ -90,7 +90,7 @@ void SettingsScreen::rebuild_rows() {
         settings.log_level,
         "打开  >",
         bridge_value,
-        "v0.1.3",
+        "v0.1.5",
     };
     const char* labels[kRowCount] = {"供应商管理",
                                      "当前供应商",
@@ -133,6 +133,7 @@ void SettingsScreen::rebuild_rows() {
         lv_obj_set_width(value, 110);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(value, load_font(assets(), 9)->line_height);
         values_[i] = value;
     }
 

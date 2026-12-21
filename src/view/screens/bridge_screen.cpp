@@ -118,6 +118,7 @@ void BridgeScreen::rebuild_form() {
             lv_obj_set_style_pad_all(value, 2, 0);
             lv_obj_set_style_pad_left(value, 5, 0);
             lv_obj_set_scrollbar_mode(value, LV_SCROLLBAR_MODE_OFF);
+            claude::strip_textarea_outline(value);
             lv_textarea_set_text(value, i == 1 ? working_.url.c_str() : working_.token.c_str());
             lv_group_add_obj(group(), value);
             lv_group_focus_obj(value);
@@ -159,6 +160,7 @@ void BridgeScreen::rebuild_form() {
             lv_obj_set_flex_grow(text, 1);
             lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
             lv_obj_set_width(text, 190);
+            lv_obj_set_height(text, value_font->line_height);
 
             if (i == 0) {
                 auto* arrow = lv_label_create(value);

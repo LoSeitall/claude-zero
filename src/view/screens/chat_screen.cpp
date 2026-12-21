@@ -60,6 +60,8 @@ std::size_t utf8_codepoint_count(const std::string& text) {
     return count;
 }
 
+bool g_ime_chinese_mode = false;
+
 long long now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::system_clock::now().time_since_epoch())
@@ -106,7 +108,7 @@ void ChatScreen::build_content(lv_obj_t* content) {
     }
     view_model().set_title(model.chat_title().c_str());
     view_model().refresh_status();
-    view_model().set_hint("Enter 发送");
+    view_model().set_hint("Tab 中/英  Enter 发送");
     view_model().set_hints("Esc 停止   Fn+F/X 滚动");
 
     messages_ = lv_obj_create(content);
@@ -133,10 +135,11 @@ void ChatScreen::build_content(lv_obj_t* content) {
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(composer_, 4, 0);
 
-    auto* prompt = lv_label_create(composer_);
-    lv_label_set_text(prompt, ">");
-    lv_obj_set_style_text_font(prompt, load_font(assets(), 11, true), 0);
-    lv_obj_set_style_text_color(prompt, claude::color(claude::kAccent), 0);
+    prompt_ = lv_label_create(composer_);
+    ime_chinese_ = g_ime_chinese_mode;
+    lv_label_set_text(prompt_, ime_chinese_ ? "中" : ">");
+    lv_obj_set_style_text_font(prompt_, load_font(assets(), 11, true), 0);
+    lv_obj_set_style_text_color(prompt_, claude::color(claude::kAccent), 0);
 
     input_ = lv_textarea_create(composer_);
     lv_textarea_set_one_line(input_, true);
@@ -158,6 +161,39 @@ void ChatScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_pad_left(input_, 5, 0);
     lv_obj_set_style_pad_right(input_, 3, 0);
     lv_obj_set_scrollbar_mode(input_, LV_SCROLLBAR_MODE_OFF);
+    claude::strip_textarea_outline(input_);
+
+    ime_bar_ = lv_obj_create(content);
+    claude::strip(ime_bar_);
+    lv_obj_set_size(ime_bar_, LV_PCT(100), 20);
+    lv_obj_align(ime_bar_, LV_ALIGN_BOTTOM_MID, 0, -28);
+    lv_obj_set_style_bg_color(ime_bar_, claude::color(claude::kStatusBar), 0);
+    lv_obj_set_style_bg_opa(ime_bar_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ime_bar_, claude::color(claude::kBorder), 0);
+    lv_obj_set_style_border_width(ime_bar_, 1, 0);
+    lv_obj_set_style_border_side(ime_bar_, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_pad_hor(ime_bar_, 6, 0);
+    lv_obj_set_flex_flow(ime_bar_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ime_bar_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(ime_bar_, 3, 0);
+
+    ime_preedit_ = lv_label_create(ime_bar_);
+    lv_obj_set_style_text_font(ime_preedit_, load_font(assets(), 9, true), 0);
+    lv_obj_set_style_text_color(ime_preedit_, claude::color(claude::kAccent), 0);
+
+    for (auto*& label : ime_candidate_labels_) {
+        label = lv_label_create(ime_bar_);
+        lv_obj_set_flex_grow(label, 1);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(label, load_font(assets(), 9)->line_height);
+        lv_obj_set_style_text_font(label, load_font(assets(), 9), 0);
+        lv_obj_set_style_text_color(label, claude::color(claude::kTextPrimary), 0);
+        lv_obj_set_style_pad_hor(label, 2, 0);
+        lv_obj_set_style_radius(label, 2, 0);
+        lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_add_flag(ime_bar_, LV_OBJ_FLAG_HIDDEN);
 
     lv_group_add_obj(group(), input_);
     lv_group_focus_obj(input_);
@@ -273,6 +309,7 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
         lv_obj_set_flex_grow(arg, 1);
         lv_label_set_long_mode(arg, LV_LABEL_LONG_DOT);
         lv_obj_set_width(arg, 180);
+        lv_obj_set_height(arg, mono->line_height);
 
         auto* status = lv_label_create(chip);
         if (line.tool_denied) {
@@ -386,6 +423,315 @@ void ChatScreen::append_message_block(const model::ChatLine& line, bool last) {
     }
 }
 
+bool ChatScreen::ensure_ime_loaded() {
+    if (ime_load_attempted_) {
+        return ime_input_.loaded();
+    }
+    ime_load_attempted_ = true;
+    const auto path = assets().resolve("ime/pinyin_dict.gz");
+    if (path.empty()) {
+        LOG_WARN("pinyin dictionary asset not found");
+        return false;
+    }
+    return ime_input_.load(path);
+}
+
+void ChatScreen::update_ime_prompt() {
+    if (prompt_) {
+        lv_label_set_text(prompt_, ime_chinese_ ? "中" : ">");
+    }
+}
+
+void ChatScreen::toggle_ime_mode() {
+    if (!ime_chinese_ && !ensure_ime_loaded()) {
+        view_model().set_hint("拼音词库加载失败");
+        return;
+    }
+    ime_chinese_ = !ime_chinese_;
+    g_ime_chinese_mode = ime_chinese_;
+    update_ime_prompt();
+}
+
+void ChatScreen::apply_ime_text(const std::string& text) {
+    if (!input_) {
+        return;
+    }
+    lv_textarea_set_text(input_, text.c_str());
+    lv_textarea_set_cursor_pos(input_, LV_TEXTAREA_CURSOR_LAST);
+}
+
+void ChatScreen::begin_ime_composition() {
+    if (ime_composing_) {
+        return;
+    }
+    ime_composing_ = true;
+    ime_base_text_ = input_ ? lv_textarea_get_text(input_) : "";
+    const auto* hint = lv_subject_get_string(view_model().hint_subject());
+    const auto* hints = lv_subject_get_string(view_model().hints_subject());
+    ime_saved_hint_ = hint ? hint : "";
+    ime_saved_hints_ = hints ? hints : "";
+    view_model().set_hint("空格/Enter 确认  Tab 换候选");
+    view_model().set_hints("Esc 取消  1-5 选择");
+}
+
+void ChatScreen::update_ime_bar() {
+    if (!ime_bar_) {
+        return;
+    }
+    if (!ime_composing_ || ime_buffer_.empty()) {
+        lv_obj_add_flag(ime_bar_, LV_OBJ_FLAG_HIDDEN);
+        if (ime_bar_visible_) {
+            ime_bar_visible_ = false;
+            if (messages_) {
+                lv_obj_set_style_pad_bottom(messages_, 32, 0);
+                if (auto_scroll_) {
+                    scroll_to_latest();
+                }
+            }
+        }
+        return;
+    }
+
+    ensure_ime_loaded();
+    ime_candidates_.clear();
+    ime_matched_length_ = 0;
+    if (ime_input_.loaded()) {
+        ime_candidates_ = ime_input_.candidates(ime_buffer_, ime_candidate_labels_.size(),
+                                                ime_matched_length_);
+    }
+    if (ime_candidates_.empty()) {
+        ime_candidate_index_ = 0;
+    }
+    else if (ime_candidate_index_ < 0 ||
+             ime_candidate_index_ >= static_cast<int>(ime_candidates_.size())) {
+        ime_candidate_index_ = 0;
+    }
+
+    lv_label_set_text(ime_preedit_, ime_buffer_.c_str());
+    for (std::size_t i = 0; i < ime_candidate_labels_.size(); ++i) {
+        auto* label = ime_candidate_labels_[i];
+        if (!label) {
+            continue;
+        }
+        if (i < ime_candidates_.size()) {
+            const std::string text =
+                std::to_string(i + 1) + "." + ime_candidates_[i];
+            lv_label_set_text(label, text.c_str());
+            const bool selected = static_cast<int>(i) == ime_candidate_index_;
+            lv_obj_set_style_bg_color(label,
+                                      claude::color(selected ? claude::kAccent : claude::kSelected), 0);
+            lv_obj_set_style_bg_opa(label, selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+            lv_obj_set_style_text_color(
+                label, claude::color(selected ? 0x14100C : claude::kTextPrimary), 0);
+            lv_obj_remove_flag(label, LV_OBJ_FLAG_HIDDEN);
+        }
+        else {
+            lv_label_set_text(label, "");
+            lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    lv_obj_remove_flag(ime_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (!ime_bar_visible_) {
+        ime_bar_visible_ = true;
+        if (messages_) {
+            lv_obj_set_style_pad_bottom(messages_, 52, 0);
+            if (auto_scroll_) {
+                scroll_to_latest();
+            }
+        }
+    }
+}
+
+void ChatScreen::end_ime_composition() {
+    ime_composing_ = false;
+    ime_buffer_.clear();
+    ime_candidates_.clear();
+    ime_matched_length_ = 0;
+    ime_candidate_index_ = 0;
+    if (ime_bar_) {
+        lv_obj_add_flag(ime_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (ime_bar_visible_) {
+        ime_bar_visible_ = false;
+        if (messages_) {
+            lv_obj_set_style_pad_bottom(messages_, 32, 0);
+            if (auto_scroll_) {
+                scroll_to_latest();
+            }
+        }
+    }
+    view_model().set_hint(ime_saved_hint_.c_str());
+    view_model().set_hints(ime_saved_hints_.c_str());
+}
+
+void ChatScreen::commit_ime_selection(int index) {
+    if (!ime_composing_) {
+        return;
+    }
+    if (!ime_candidates_.empty() && ime_matched_length_ > 0 &&
+        ime_matched_length_ <= ime_buffer_.size()) {
+        if (index < 0 || index >= static_cast<int>(ime_candidates_.size())) {
+            index = 0;
+        }
+        ime_base_text_ += ime_candidates_[static_cast<std::size_t>(index)];
+        ime_buffer_ = ime_buffer_.substr(ime_matched_length_);
+    }
+    else {
+        ime_base_text_ += ime_buffer_;
+        ime_buffer_.clear();
+    }
+
+    if (ime_buffer_.empty()) {
+        apply_ime_text(ime_base_text_);
+        ime_base_text_.clear();
+        end_ime_composition();
+    }
+    else {
+        ime_candidate_index_ = 0;
+        apply_ime_text(ime_base_text_ + ime_buffer_);
+        update_ime_bar();
+    }
+}
+
+void ChatScreen::finish_ime_raw() {
+    if (!ime_composing_) {
+        return;
+    }
+    if (!ime_candidates_.empty() && ime_matched_length_ > 0 &&
+        ime_matched_length_ <= ime_buffer_.size()) {
+        int index = ime_candidate_index_;
+        if (index < 0 || index >= static_cast<int>(ime_candidates_.size())) {
+            index = 0;
+        }
+        ime_base_text_ += ime_candidates_[static_cast<std::size_t>(index)];
+        ime_buffer_ = ime_buffer_.substr(ime_matched_length_);
+    }
+    ime_base_text_ += ime_buffer_;
+    ime_buffer_.clear();
+    apply_ime_text(ime_base_text_);
+    ime_base_text_.clear();
+    end_ime_composition();
+}
+
+void ChatScreen::cancel_ime_composition() {
+    if (!ime_composing_) {
+        return;
+    }
+    apply_ime_text(ime_base_text_);
+    ime_base_text_.clear();
+    end_ime_composition();
+}
+
+void ChatScreen::reset_ime_state() {
+    if (ime_composing_) {
+        end_ime_composition();
+    }
+    ime_base_text_.clear();
+    ime_buffer_.clear();
+    ime_candidates_.clear();
+    ime_matched_length_ = 0;
+    ime_candidate_index_ = 0;
+}
+
+bool ChatScreen::handle_ime_key(uint32_t key) {
+    const auto is_letter = [](uint32_t value) {
+        return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z');
+    };
+
+    if (!ime_composing_) {
+        if (key == LV_KEY_NEXT) {
+            toggle_ime_mode();
+            return true;
+        }
+        if (ime_chinese_ && is_letter(key)) {
+            if (!ensure_ime_loaded()) {
+                return false;
+            }
+            begin_ime_composition();
+            ime_buffer_.push_back(static_cast<char>(key | 0x20U));
+            apply_ime_text(ime_base_text_ + ime_buffer_);
+            update_ime_bar();
+            return true;
+        }
+        return false;
+    }
+
+    if (is_letter(key)) {
+        if (ime_buffer_.size() < 32) {
+            ime_buffer_.push_back(static_cast<char>(key | 0x20U));
+        }
+        ime_candidate_index_ = 0;
+        apply_ime_text(ime_base_text_ + ime_buffer_);
+        update_ime_bar();
+        return true;
+    }
+    if (key == LV_KEY_BACKSPACE) {
+        if (!ime_buffer_.empty()) {
+            ime_buffer_.pop_back();
+        }
+        if (ime_buffer_.empty()) {
+            cancel_ime_composition();
+        }
+        else {
+            ime_candidate_index_ = 0;
+            apply_ime_text(ime_base_text_ + ime_buffer_);
+            update_ime_bar();
+        }
+        return true;
+    }
+    if (key == LV_KEY_ESC) {
+        cancel_ime_composition();
+        return true;
+    }
+    if (key == LV_KEY_ENTER || key == ' ') {
+        if (!ime_candidates_.empty()) {
+            commit_ime_selection(ime_candidate_index_);
+        }
+        else {
+            finish_ime_raw();
+        }
+        return true;
+    }
+    if (key == LV_KEY_NEXT || key == LV_KEY_PREV) {
+        if (!ime_candidates_.empty()) {
+            const int count = static_cast<int>(ime_candidates_.size());
+            const int delta = key == LV_KEY_NEXT ? 1 : -1;
+            ime_candidate_index_ = (ime_candidate_index_ + delta + count) % count;
+            update_ime_bar();
+        }
+        return true;
+    }
+    if (key == LV_KEY_LEFT || key == LV_KEY_RIGHT) {
+        if (!ime_candidates_.empty()) {
+            const int count = static_cast<int>(ime_candidates_.size());
+            const int delta = key == LV_KEY_RIGHT ? 1 : -1;
+            ime_candidate_index_ = (ime_candidate_index_ + delta + count) % count;
+            update_ime_bar();
+        }
+        return true;
+    }
+    if (key >= '1' && key <= '5') {
+        const int index = static_cast<int>(key - '1');
+        if (index < static_cast<int>(ime_candidates_.size())) {
+            commit_ime_selection(index);
+        }
+        return true;
+    }
+    if (key == '\'') {
+        return true;
+    }
+    if (key >= 32 && key <= 126) {
+        finish_ime_raw();
+        return false;
+    }
+    if (key == LV_KEY_HOME || key == LV_KEY_END || key == LV_KEY_DEL) {
+        finish_ime_raw();
+        return false;
+    }
+    return false;
+}
+
 void ChatScreen::send_message() {
     if (!input_ || view_model().model().generating()) {
         return;
@@ -399,6 +745,7 @@ void ChatScreen::send_message() {
     view_model().append_user_message(text);
     persist_line(view_model().model().chat_lines().back());
     lv_textarea_set_text(input_, "");
+    reset_ime_state();
 
     const auto* provider = view_model().model().active_provider();
     if (!provider || provider->base_url.empty() || provider->model.empty()) {
@@ -1026,6 +1373,7 @@ void ChatScreen::rebuild_approval_card() {
     lv_label_set_text(summary_label, summary_text.c_str());
     lv_obj_set_width(summary_label, LV_PCT(100));
     lv_label_set_long_mode(summary_label, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(summary_label, load_font(assets(), 8)->line_height);
     lv_obj_set_style_text_font(summary_label, load_font(assets(), 8), 0);
     lv_obj_set_style_text_color(summary_label, claude::color(claude::kTextPrimary), 0);
 
@@ -1388,6 +1736,10 @@ bool ChatScreen::handle_key(uint32_t key, bool long_pressed) {
 
     if (long_pressed) {
         return false;
+    }
+
+    if (handle_ime_key(key)) {
+        return true;
     }
 
     switch (key) {

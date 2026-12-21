@@ -7,8 +7,10 @@
 #pragma once
 
 #include "base_screen.h"
+#include "pinyin_ime.h"
 #include "provider_client.h"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <map>
@@ -63,6 +65,18 @@ private:
     static void tool_timer_cb(lv_timer_t* timer);
     void update_streaming_label();
     void update_thinking_label();
+    bool handle_ime_key(uint32_t key);
+    bool ensure_ime_loaded();
+    void toggle_ime_mode();
+    void update_ime_prompt();
+    void begin_ime_composition();
+    void update_ime_bar();
+    void apply_ime_text(const std::string& text);
+    void commit_ime_selection(int index);
+    void finish_ime_raw();
+    void cancel_ime_composition();
+    void end_ime_composition();
+    void reset_ime_state();
     void persist_line(const model::ChatLine& line);
     void update_session_summary(const model::ChatLine& line, long long timestamp_ms);
     void persist_pending_assistant();
@@ -73,6 +87,22 @@ private:
     lv_obj_t* messages_{nullptr};
     lv_obj_t* composer_{nullptr};
     lv_obj_t* input_{nullptr};
+    lv_obj_t* prompt_{nullptr};
+    lv_obj_t* ime_bar_{nullptr};
+    lv_obj_t* ime_preedit_{nullptr};
+    std::array<lv_obj_t*, 5> ime_candidate_labels_{};
+    ime::PinyinIme ime_input_;
+    bool ime_load_attempted_{false};
+    bool ime_chinese_{false};
+    bool ime_composing_{false};
+    bool ime_bar_visible_{false};
+    std::string ime_buffer_;
+    std::string ime_base_text_;
+    std::vector<std::string> ime_candidates_;
+    std::size_t ime_matched_length_{0};
+    int ime_candidate_index_{0};
+    std::string ime_saved_hint_;
+    std::string ime_saved_hints_;
     lv_obj_t* last_text_label_{nullptr};
     lv_obj_t* last_thinking_label_{nullptr};
     lv_obj_t* approval_overlay_{nullptr};

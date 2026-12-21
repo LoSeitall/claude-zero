@@ -118,6 +118,7 @@ void ProviderEditScreen::rebuild_form() {
             lv_obj_set_style_pad_all(value, 2, 0);
             lv_obj_set_style_pad_left(value, 5, 0);
             lv_obj_set_scrollbar_mode(value, LV_SCROLLBAR_MODE_OFF);
+            claude::strip_textarea_outline(value);
             const char* current = i == 0 ? provider->name.c_str()
                                          : (i == 2 ? provider->base_url.c_str()
                                                    : (i == 3 ? provider->model.c_str()
@@ -144,22 +145,27 @@ void ProviderEditScreen::rebuild_form() {
             lv_obj_set_style_pad_column(value, 4, 0);
 
             auto* text = lv_label_create(value);
+            bool empty = false;
             if (i == 1) {
                 lv_label_set_text(text, protocol_text(provider->protocol));
             }
+            else if (i == 4) {
+                empty = provider->api_key.empty();
+                lv_label_set_text(text, empty ? "未配置" : "********    已保存");
+            }
             else {
-                lv_label_set_text(text, provider->api_key.empty()
-                                            ? "未配置"
-                                            : "********    已保存");
+                const std::string& field =
+                    i == 0 ? provider->name : (i == 2 ? provider->base_url : provider->model);
+                empty = field.empty();
+                lv_label_set_text(text, empty ? "未配置" : field.c_str());
             }
             lv_obj_set_style_text_font(text, value_font, 0);
             lv_obj_set_style_text_color(
-                text, claude::color(provider->api_key.empty() && i == 4 ? claude::kWarning
-                                                                         : claude::kTextPrimary),
-                0);
+                text, claude::color(empty ? claude::kWarning : claude::kTextPrimary), 0);
             lv_obj_set_flex_grow(text, 1);
             lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
             lv_obj_set_width(text, 170);
+            lv_obj_set_height(text, value_font->line_height);
 
             if (i == 1) {
                 auto* arrow = lv_label_create(value);
