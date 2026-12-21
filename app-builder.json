@@ -1,6 +1,6 @@
 {
   "app_name": "ClaudeZero",
-  "package_name": "claude_zero",
+  "package_name": "claude-zero",
   "version": "0.1.5",
   "description": "Claude Zero AI chat, Chinese input and approval terminal for CardputerZero",
   "store": {
