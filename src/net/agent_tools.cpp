@@ -532,6 +532,52 @@ std::string summarize_tool_arguments(const std::string& name,
     else if (name == "get_current_time") {
         summary = "读取当前时间";
     }
+    else if (name == "Read" || name == "NotebookRead") {
+        summary = is_object ? json_string(args, "file_path") : "";
+        if (summary.empty() && is_object) {
+            summary = json_string(args, "notebook_path");
+        }
+    }
+    else if (name == "Glob" || name == "Grep") {
+        const auto pattern = is_object ? json_string(args, name == "Glob" ? "pattern" : "pattern")
+                                       : "";
+        const auto path = is_object ? json_string(args, "path") : "";
+        summary = pattern;
+        if (!path.empty()) {
+            summary += " · " + path;
+        }
+    }
+    else if (name == "LS") {
+        summary = is_object ? json_string(args, "path") : "";
+    }
+    else if (name == "Edit" || name == "MultiEdit" || name == "Write" ||
+             name == "NotebookEdit") {
+        summary = is_object ? json_string(args, "file_path") : "";
+        if (summary.empty() && is_object) {
+            summary = json_string(args, "notebook_path");
+        }
+    }
+    else if (name == "Bash") {
+        summary = is_object ? json_string(args, "command") : "";
+    }
+    else if (name == "WebFetch") {
+        summary = is_object ? json_string(args, "url") : "";
+    }
+    else if (name == "WebSearch") {
+        summary = is_object ? json_string(args, "query") : "";
+    }
+    else if (name == "Task") {
+        summary = is_object ? json_string(args, "description") : "";
+        if (summary.empty() && is_object) {
+            summary = json_string(args, "prompt");
+        }
+    }
+    else if (name == "TodoWrite") {
+        summary = "更新待办列表";
+    }
+    else if (name == "Skill") {
+        summary = is_object ? json_string(args, "skill") : "";
+    }
     if (args) {
         json_object_put(args);
     }
@@ -545,16 +591,19 @@ std::string summarize_tool_arguments(const std::string& name,
 }
 
 ToolRisk tool_risk_level(const std::string& name) {
-    if (name == "write_file") {
+    if (name == "write_file" || name == "Edit" || name == "MultiEdit" ||
+        name == "Write" || name == "NotebookEdit" || name == "TodoWrite") {
         return ToolRisk::Medium;
     }
-    if (name == "run_command") {
+    if (name == "run_command" || name == "Bash" || name == "WebFetch" ||
+        name == "WebSearch" || name == "Task" || name == "Skill") {
         return ToolRisk::High;
     }
     if (name == "get_current_time" || name == "calculate" ||
         name == "list_files" || name == "read_file" ||
         name == "search_files" || name == "git_status" ||
-        name == "git_diff") {
+        name == "git_diff" || name == "Read" || name == "Glob" ||
+        name == "Grep" || name == "LS" || name == "NotebookRead") {
         return ToolRisk::Low;
     }
     return ToolRisk::High;
@@ -567,7 +616,16 @@ std::string tool_risk_label(const std::string& name) {
         case ToolRisk::Medium:
             return "中风险 · 写操作";
         case ToolRisk::High:
-            return name == "run_command" ? "高风险 · 命令执行" : "未知工具";
+            if (name == "run_command" || name == "Bash") {
+                return "高风险 · 命令执行";
+            }
+            if (name == "WebFetch" || name == "WebSearch") {
+                return "高风险 · 网络访问";
+            }
+            if (name == "Task" || name == "Skill") {
+                return "高风险 · 自动任务";
+            }
+            return "未知工具";
     }
     return "未知工具";
 }
@@ -596,6 +654,26 @@ std::string tool_impact_text(const std::string& name) {
     }
     if (name == "run_command") {
         return "在电脑工作区执行 shell 命令，可能修改文件或访问系统资源。";
+    }
+    if (name == "Read" || name == "Glob" || name == "Grep" || name == "LS" ||
+        name == "NotebookRead") {
+        return "读取设备工作区内的文件或目录信息，只读，不修改文件。";
+    }
+    if (name == "Edit" || name == "MultiEdit" || name == "Write" ||
+        name == "NotebookEdit") {
+        return "修改设备工作区内的文件，可能覆盖现有内容。";
+    }
+    if (name == "TodoWrite") {
+        return "更新 Claude Code 的任务待办列表，不修改工作区文件。";
+    }
+    if (name == "Bash") {
+        return "在设备工作区执行 shell 命令，可能修改文件或访问系统资源。";
+    }
+    if (name == "WebFetch" || name == "WebSearch") {
+        return "访问外部网络地址或进行网络搜索。";
+    }
+    if (name == "Task" || name == "Skill") {
+        return "启动 Claude Code 子任务或技能，可能继续调用其他工具。";
     }
     return "未知工具，将拒绝执行。";
 }

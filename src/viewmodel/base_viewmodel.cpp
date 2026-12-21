@@ -105,6 +105,7 @@ model::AppPage BaseViewModel::page_parent(model::AppPage page) const {
             return model::AppPage::Providers;
         case model::AppPage::Pairing:
         case model::AppPage::Bridge:
+        case model::AppPage::ClaudeCode:
             return model::AppPage::Settings;
         case model::AppPage::Settings:
         case model::AppPage::Sessions:
@@ -134,6 +135,10 @@ void BaseViewModel::set_hints(const char* hints) {
 }
 
 void BaseViewModel::refresh_status() {
+    if (model_.chat_backend() == model::ChatBackend::LocalClaudeCode) {
+        status_subject_.set("Claude Code");
+        return;
+    }
     const auto* provider = model_.active_provider();
     status_subject_.set(provider ? provider->name.c_str() : "未配置");
 }
@@ -187,6 +192,10 @@ void BaseViewModel::show_pairing() {
 
 void BaseViewModel::show_bridge() {
     show_page(model::AppPage::Bridge);
+}
+
+void BaseViewModel::show_claude_code() {
+    show_page(model::AppPage::ClaudeCode);
 }
 
 void BaseViewModel::select_next_provider() {

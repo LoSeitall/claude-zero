@@ -80,20 +80,32 @@ void SettingsScreen::rebuild_rows() {
     const auto& settings = view_model().model().settings();
     const auto* active = view_model().model().active_provider();
     const auto& bridge = view_model().model().bridge_config();
+    const auto& claude_code = view_model().model().claude_code_config();
+    const bool local_claude =
+        view_model().model().chat_backend() == model::ChatBackend::LocalClaudeCode;
     const std::string bridge_value =
         !bridge.enabled ? "未开启  >" : (bridge.url.empty() ? "未配置  >" : "已开启  >");
+    const std::string claude_value =
+        local_claude ? "使用中  >"
+                     : ((claude_code.base_url.empty() && claude_code.auth_token.empty())
+                            ? "未配置  >"
+                            : "已配置  >");
     const std::string values[kRowCount] = {
         "进入  >",
         active ? active->name : "未配置",
+        local_claude ? "本机 Claude Code" : "直连模型",
+        claude_value,
         std::to_string(settings.request_timeout_seconds) + " 秒",
         std::to_string(settings.max_output_tokens),
         settings.log_level,
         "打开  >",
         bridge_value,
-        "v0.1.5",
+        "v0.1.6",
     };
     const char* labels[kRowCount] = {"供应商管理",
                                      "当前供应商",
+                                     "对话模式",
+                                     "本机 Claude Code",
                                      "请求超时",
                                      "最大输出长度",
                                      "日志级别",
@@ -127,8 +139,9 @@ void SettingsScreen::rebuild_rows() {
         lv_obj_set_style_text_font(value, load_font(assets(), 9), 0);
         lv_obj_set_style_text_color(
             value,
-            claude::color((i == 0 || i == 1 || i == 5 || i == 6) ? claude::kAccent
-                                                                   : claude::kTextSecondary),
+            claude::color((i == 0 || i == 1 || i == 2 || i == 3 || i == 7 || i == 8)
+                              ? claude::kAccent
+                              : claude::kTextSecondary),
             0);
         lv_obj_set_width(value, 110);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
@@ -151,16 +164,24 @@ void SettingsScreen::refresh_selection() {
 }
 
 void SettingsScreen::adjust(int delta) {
-    auto& settings = view_model().model().settings();
+    auto& model = view_model().model();
+    auto& settings = model.settings();
     if (focus_ == 2) {
+        const auto next = model.chat_backend() == model::ChatBackend::LocalClaudeCode
+                              ? model::ChatBackend::DirectApi
+                              : model::ChatBackend::LocalClaudeCode;
+        model.set_chat_backend(next);
+        view_model().refresh_status();
+    }
+    else if (focus_ == 4) {
         const int index = cycle_index(kTimeoutOptions, settings.request_timeout_seconds, delta);
         settings.request_timeout_seconds = kTimeoutOptions[static_cast<std::size_t>(index)];
     }
-    else if (focus_ == 3) {
+    else if (focus_ == 5) {
         const int index = cycle_index(kMaxTokenOptions, settings.max_output_tokens, delta);
         settings.max_output_tokens = kMaxTokenOptions[static_cast<std::size_t>(index)];
     }
-    else if (focus_ == 4) {
+    else if (focus_ == 6) {
         const int index = cycle_index(kLogLevelOptions, settings.log_level, delta);
         settings.log_level = kLogLevelOptions[static_cast<std::size_t>(index)];
         apply_log_level();
@@ -225,13 +246,19 @@ bool SettingsScreen::handle_key(uint32_t key, bool long_pressed) {
             if (focus_ == 0 || focus_ == 1) {
                 view_model().show_providers();
             }
-            else if (focus_ >= 2 && focus_ <= 4) {
+            else if (focus_ == 2) {
                 adjust(1);
             }
-            else if (focus_ == 5) {
+            else if (focus_ == 3) {
+                view_model().show_claude_code();
+            }
+            else if (focus_ >= 4 && focus_ <= 6) {
+                adjust(1);
+            }
+            else if (focus_ == 7) {
                 view_model().show_pairing();
             }
-            else if (focus_ == 6) {
+            else if (focus_ == 8) {
                 view_model().show_bridge();
             }
             return true;

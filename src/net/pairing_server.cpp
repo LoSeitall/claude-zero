@@ -7,6 +7,7 @@
 #include "pairing_server.h"
 
 #include "logger.h"
+#include "claude_config_store.h"
 #include "provider_store.h"
 
 #include <algorithm>
@@ -403,6 +404,28 @@ struct PairingServer::Impl {
                 body += "<a class=\"btn secondary\" href=\"/bridge?code=" + url_encode(code) +
                         "\">编辑桥接</a>";
                 body += "</div>";
+
+                const auto& claude_code = model->claude_code_config();
+                const bool local_claude =
+                    model->chat_backend() == model::ChatBackend::LocalClaudeCode;
+                body += "<div class=\"card\">";
+                body += "<h2>本机 Claude Code</h2>";
+                body += "<div class=\"meta\">当前模式：" +
+                        std::string(local_claude ? "本机 Claude Code" : "直连模型") + "</div>";
+                body += "<div class=\"meta\">" +
+                        html_escape(claude_code.workspace.empty()
+                                        ? "未配置工作区"
+                                        : claude_code.workspace) + "</div>";
+                body += "<div class=\"meta\">" +
+                        html_escape(claude_code.base_url.empty()
+                                        ? "默认接口地址"
+                                        : claude_code.base_url) + "</div>";
+                body += "<div class=\"meta\">" +
+                        std::string(claude_code.auth_token.empty() ? "未配置令牌" : "令牌已保存") +
+                        "</div>";
+                body += "<a class=\"btn secondary\" href=\"/claude-code?code=" + url_encode(code) +
+                        "\">编辑本机 Claude Code</a>";
+                body += "</div>";
             }
         }
         body += "<a class=\"btn\" href=\"/edit?code=" + url_encode(code) + "&new=1\">新增供应商</a>";
@@ -643,6 +666,115 @@ struct PairingServer::Impl {
         return redirect_response("/?code=" + url_encode(code));
     }
 
+    std::string claude_code_page(const std::string& error) {
+        model::ChatBackend backend = model::ChatBackend::DirectApi;
+        model::ClaudeCodeConfig claude;
+        {
+            std::lock_guard<std::mutex> lock(model_mutex);
+            if (model) {
+                backend = model->chat_backend();
+                claude = model->claude_code_config();
+            }
+        }
+        if (claude.workspace.empty()) {
+            claude.workspace = storage::default_claude_workspace();
+        }
+        std::string body;
+        body += "<h1>本机 Claude Code</h1>";
+        body += "<div class=\"sub\">在设备本机运行 Claude Code，可配置接口地址与认证令牌跳过登录</div>";
+        body += "<div class=\"card\"><form method=\"post\" action=\"/claude-code\">";
+        body += "<input type=\"hidden\" name=\"code\" value=\"" + html_escape(code) + "\">";
+
+        body += "<label for=\"mode\">对话模式</label><select id=\"mode\" name=\"mode\">";
+        body += std::string("<option value=\"direct\"") +
+                (backend == model::ChatBackend::LocalClaudeCode ? "" : " selected") +
+                ">直连模型接口</option>";
+        body += std::string("<option value=\"claude_code\"") +
+                (backend == model::ChatBackend::LocalClaudeCode ? " selected" : "") +
+                ">本机 Claude Code</option></select>";
+
+        body += "<label for=\"workspace\">工作区目录</label>";
+        body += "<input id=\"workspace\" name=\"workspace\" value=\"" +
+                html_escape(claude.workspace) + "\" required>";
+
+        body += "<label for=\"base_url\">接口地址</label>";
+        body += "<input id=\"base_url\" name=\"base_url\" value=\"" +
+                html_escape(claude.base_url) +
+                "\" placeholder=\"https://api.anthropic.com 或自定义网关\">";
+
+        body += "<label for=\"model\">模型名称</label>";
+        body += "<input id=\"model\" name=\"model\" value=\"" +
+                html_escape(claude.model) + "\" placeholder=\"可留空使用默认模型\">";
+
+        body += "<label for=\"token\">认证令牌</label>";
+        body += "<input id=\"token\" name=\"token\" type=\"password\" value=\"\" "
+                "autocomplete=\"off\" placeholder=\"" +
+                std::string(claude.auth_token.empty() ? "未配置，请输入" : "已保存，留空保持不变") +
+                "\">";
+        if (!error.empty()) {
+            body += "<div class=\"error\">" + html_escape(error) + "</div>";
+        }
+        body += "<button class=\"btn\" type=\"submit\">保存</button> ";
+        body += "<a class=\"btn secondary\" href=\"/?code=" + url_encode(code) + "\">返回</a>";
+        body += "</form></div>";
+        body += "<div class=\"note\">保存时写入 ~/.claude/settings.json 与 ~/.claude.json 以跳过登录提示，"
+                "令牌同时保存到设备 0600 权限的 secrets.json，不写入日志。设备需先通过官方 apt 源安装 claude-code。</div>";
+        return make_page("本机 Claude Code", body);
+    }
+
+    std::string save_claude_code(const std::map<std::string, std::string>& params) {
+        const auto get = [&](const char* key) {
+            auto it = params.find(key);
+            return it == params.end() ? std::string() : it->second;
+        };
+        const bool local = get("mode") == "claude_code";
+        auto workspace = get("workspace");
+        const auto base_url = get("base_url");
+        const auto model_name = get("model");
+        const auto token = get("token");
+        if (workspace.empty()) {
+            workspace = storage::default_claude_workspace();
+        }
+        if (!base_url.empty() && base_url.rfind("http://", 0) != 0 &&
+            base_url.rfind("https://", 0) != 0) {
+            return claude_code_page("接口地址需以 http:// 或 https:// 开头");
+        }
+
+        std::string save_error;
+        model::ClaudeCodeConfig working;
+        {
+            std::lock_guard<std::mutex> lock(model_mutex);
+            if (!model) {
+                return html_response(500, "Internal Server Error",
+                                     make_page("错误", "<h1>配置不可用</h1>"));
+            }
+            model->set_chat_backend(local ? model::ChatBackend::LocalClaudeCode
+                                          : model::ChatBackend::DirectApi);
+            auto& claude = model->claude_code_config();
+            claude.workspace = workspace;
+            claude.base_url = base_url;
+            claude.model = model_name;
+            if (!token.empty()) {
+                claude.auth_token = token;
+            }
+            working = claude;
+            if (!storage::save_providers(*model, save_error)) {
+                LOG_WARN("pairing claude code save failed: {}", save_error);
+            }
+        }
+        if (save_error.empty()) {
+            std::string config_error;
+            if (!storage::write_claude_config(working, config_error)) {
+                save_error = config_error;
+            }
+        }
+        if (!save_error.empty()) {
+            return html_response(500, "Internal Server Error",
+                                 make_page("保存失败", "<h1>配置保存失败</h1>"));
+        }
+        return redirect_response("/?code=" + url_encode(code));
+    }
+
     std::string handle_request(const std::string& method,
                                const std::string& target,
                                const std::string& body) {
@@ -677,6 +809,15 @@ struct PairingServer::Impl {
                 return save_bridge(params);
             }
             return html_response(200, "OK", bridge_page(""));
+        }
+        if (path == "/claude-code") {
+            if (!code_ok) {
+                return html_response(403, "Forbidden", login_page(true));
+            }
+            if (method == "POST") {
+                return save_claude_code(params);
+            }
+            return html_response(200, "OK", claude_code_page(""));
         }
         if (path == "/") {
             if (!code_ok) {

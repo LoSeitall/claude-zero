@@ -318,6 +318,22 @@ const BridgeConfig& BaseModel::bridge_config() const {
     return bridge_config_;
 }
 
+ChatBackend BaseModel::chat_backend() const {
+    return chat_backend_;
+}
+
+void BaseModel::set_chat_backend(ChatBackend backend) {
+    chat_backend_ = backend;
+}
+
+ClaudeCodeConfig& BaseModel::claude_code_config() {
+    return claude_code_config_;
+}
+
+const ClaudeCodeConfig& BaseModel::claude_code_config() const {
+    return claude_code_config_;
+}
+
 std::string BaseModel::chat_title() const {
     const auto* session = selected_session();
     return session ? session->title : "新的会话";

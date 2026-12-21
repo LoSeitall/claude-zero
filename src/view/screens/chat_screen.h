@@ -12,6 +12,7 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <map>
 #include <mutex>
@@ -34,7 +35,17 @@ protected:
 
 private:
     struct StreamEvent {
-        enum class Kind { Text, Reasoning, ToolStart, ToolDelta, ToolEnd, Error, Done };
+        enum class Kind {
+            Text,
+            Reasoning,
+            ToolStart,
+            ToolDelta,
+            ToolEnd,
+            ClaudeApproval,
+            SessionId,
+            Error,
+            Done
+        };
         Kind kind{Kind::Text};
         std::string data;
         std::string tool_id;
@@ -49,6 +60,9 @@ private:
     void retry_last();
     void start_stream();
     void begin_round();
+    void begin_claude_round();
+    void respond_claude_approval(bool approved, bool allow_session);
+    void reset_claude_approval();
     void stop_stream(bool user_cancelled);
     void drain_events();
     void push_event(StreamEvent event);
@@ -117,6 +131,12 @@ private:
     bool tool_running_{false};
     net::ToolResult tool_result_;
     std::atomic<bool> cancel_{false};
+    bool claude_round_{false};
+    std::mutex claude_approval_mutex_;
+    std::condition_variable claude_approval_cv_;
+    bool claude_approval_pending_{false};
+    bool claude_approval_decision_{false};
+    bool claude_approval_allow_session_{false};
     std::mutex queue_mutex_;
     std::vector<StreamEvent> events_;
     std::vector<net::ChatMessage> conversation_;

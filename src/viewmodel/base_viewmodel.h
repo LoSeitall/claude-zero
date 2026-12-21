@@ -60,6 +60,7 @@ public:
     void show_settings();
     void show_pairing();
     void show_bridge();
+    void show_claude_code();
 
     void select_next_provider();
     void select_previous_provider();

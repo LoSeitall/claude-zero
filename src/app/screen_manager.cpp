@@ -8,6 +8,7 @@
 
 #include "bridge_screen.h"
 #include "chat_screen.h"
+#include "claude_code_screen.h"
 #include "pairing_screen.h"
 #include "provider_edit_screen.h"
 #include "provider_list_screen.h"
@@ -101,6 +102,9 @@ void ScreenManager::show_page(model::AppPage page) {
             break;
         case model::AppPage::Bridge:
             load_screen(std::make_unique<screen::BridgeScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::ClaudeCode:
+            load_screen(std::make_unique<screen::ClaudeCodeScreen>(view_model_, assets_));
             break;
         case model::AppPage::Sessions:
         default:

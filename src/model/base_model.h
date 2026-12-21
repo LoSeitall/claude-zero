@@ -21,6 +21,12 @@ enum class AppPage {
     Settings       = 5,
     Pairing        = 6,
     Bridge         = 7,
+    ClaudeCode     = 8,
+};
+
+enum class ChatBackend {
+    DirectApi = 0,
+    LocalClaudeCode = 1,
 };
 
 enum class ChatRole {
@@ -64,6 +70,14 @@ struct BridgeConfig {
     bool enabled{false};
     std::string url;
     std::string token;
+};
+
+struct ClaudeCodeConfig {
+    std::string executable;
+    std::string workspace;
+    std::string base_url;
+    std::string auth_token;
+    std::string model;
 };
 
 struct ChatLine {
@@ -129,6 +143,12 @@ public:
     BridgeConfig& bridge_config();
     const BridgeConfig& bridge_config() const;
 
+    ChatBackend chat_backend() const;
+    void set_chat_backend(ChatBackend backend);
+
+    ClaudeCodeConfig& claude_code_config();
+    const ClaudeCodeConfig& claude_code_config() const;
+
     int test_step() const;
     void set_test_step(int step);
     bool test_success() const;
@@ -154,6 +174,8 @@ private:
 
     AppSettings settings_;
     BridgeConfig bridge_config_;
+    ChatBackend chat_backend_{ChatBackend::DirectApi};
+    ClaudeCodeConfig claude_code_config_;
 
     int test_step_{0};
     bool test_success_{false};

@@ -8,6 +8,8 @@
 
 #include "agent_tools.h"
 #include "bridge_client.h"
+#include "claude_code_client.h"
+#include "claude_config_store.h"
 #include "asset_manager.h"
 #include "claude_style.h"
 #include "context_window.h"
@@ -747,16 +749,18 @@ void ChatScreen::send_message() {
     lv_textarea_set_text(input_, "");
     reset_ime_state();
 
-    const auto* provider = view_model().model().active_provider();
-    if (!provider || provider->base_url.empty() || provider->model.empty()) {
-        view_model().append_error_message("未配置供应商，请返回后按 P 配置");
-        rebuild_messages();
-        return;
-    }
-    if (provider->api_key.empty()) {
-        view_model().append_error_message("当前供应商缺少 API Key，请按 P 编辑");
-        rebuild_messages();
-        return;
+    if (view_model().model().chat_backend() != model::ChatBackend::LocalClaudeCode) {
+        const auto* provider = view_model().model().active_provider();
+        if (!provider || provider->base_url.empty() || provider->model.empty()) {
+            view_model().append_error_message("未配置供应商，请返回后按 P 配置");
+            rebuild_messages();
+            return;
+        }
+        if (provider->api_key.empty()) {
+            view_model().append_error_message("当前供应商缺少 API Key，请按 P 编辑");
+            rebuild_messages();
+            return;
+        }
     }
 
     view_model().append_assistant_message("");
@@ -813,35 +817,44 @@ void ChatScreen::retry_last() {
 }
 
 void ChatScreen::start_stream() {
-    const auto* provider_ptr = view_model().model().active_provider();
-    if (!provider_ptr) {
-        return;
-    }
-    model::ProviderProfile provider = *provider_ptr;
+    const bool local_claude =
+        view_model().model().chat_backend() == model::ChatBackend::LocalClaudeCode;
     const auto& settings = view_model().model().settings();
-    if (settings.max_output_tokens > 0) {
-        provider.max_tokens = settings.max_output_tokens;
-    }
 
-    std::vector<net::ChatMessage> messages;
-    for (const auto& line : view_model().model().chat_lines()) {
-        if (line.role == model::ChatRole::User) {
-            messages.push_back({"user", line.text});
+    if (local_claude) {
+        conversation_.clear();
+        context_trimmed_ = false;
+    }
+    else {
+        const auto* provider_ptr = view_model().model().active_provider();
+        if (!provider_ptr) {
+            return;
         }
-        else if (line.role == model::ChatRole::Assistant && !line.text.empty()) {
-            messages.push_back({"assistant", line.text});
+        model::ProviderProfile provider = *provider_ptr;
+        if (settings.max_output_tokens > 0) {
+            provider.max_tokens = settings.max_output_tokens;
         }
+
+        std::vector<net::ChatMessage> messages;
+        for (const auto& line : view_model().model().chat_lines()) {
+            if (line.role == model::ChatRole::User) {
+                messages.push_back({"user", line.text});
+            }
+            else if (line.role == model::ChatRole::Assistant && !line.text.empty()) {
+                messages.push_back({"assistant", line.text});
+            }
+        }
+
+        bool trimmed = false;
+        messages = net::fit_messages_to_context(
+            messages, provider.context_window, provider.max_tokens, &trimmed);
+        if (trimmed != context_trimmed_) {
+            context_trimmed_ = trimmed;
+            rebuild_messages();
+        }
+        conversation_ = std::move(messages);
     }
 
-    bool trimmed = false;
-    messages = net::fit_messages_to_context(
-        messages, provider.context_window, provider.max_tokens, &trimmed);
-    if (trimmed != context_trimmed_) {
-        context_trimmed_ = trimmed;
-        rebuild_messages();
-    }
-
-    conversation_ = std::move(messages);
     tool_round_ = 0;
     stream_tools_.clear();
     pending_tools_.clear();
@@ -858,7 +871,137 @@ void ChatScreen::start_stream() {
     begin_round();
 }
 
+void ChatScreen::reset_claude_approval() {
+    std::lock_guard<std::mutex> lock(claude_approval_mutex_);
+    claude_approval_pending_ = false;
+    claude_approval_decision_ = false;
+    claude_approval_allow_session_ = false;
+}
+
+void ChatScreen::respond_claude_approval(bool approved, bool allow_session) {
+    {
+        std::lock_guard<std::mutex> lock(claude_approval_mutex_);
+        claude_approval_decision_ = approved;
+        claude_approval_allow_session_ = allow_session;
+        claude_approval_pending_ = false;
+    }
+    claude_approval_cv_.notify_all();
+}
+
+void ChatScreen::begin_claude_round() {
+    model::ClaudeCodeConfig config = view_model().model().claude_code_config();
+    if (config.workspace.empty()) {
+        config.workspace = storage::default_claude_workspace();
+    }
+    const int timeout_seconds =
+        std::max(600, view_model().model().settings().request_timeout_seconds);
+
+    std::string prompt;
+    for (auto it = view_model().model().chat_lines().rbegin();
+         it != view_model().model().chat_lines().rend();
+         ++it) {
+        if (it->role == model::ChatRole::User) {
+            prompt = it->text;
+            break;
+        }
+    }
+    if (prompt.empty()) {
+        return;
+    }
+    std::string resume_session_id;
+    if (storage::load_claude_session_id(view_model().model().current_session_id(),
+                                        resume_session_id)) {
+        LOG_INFO("resuming Claude Code session: {}", resume_session_id);
+    }
+
+    cancel_.store(false);
+    stream_finished_ = false;
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        events_.clear();
+    }
+    reset_claude_approval();
+    claude_round_ = true;
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+    worker_ = std::thread([this, config, prompt, resume_session_id, timeout_seconds]() {
+        net::ClaudeCodeCallbacks callbacks;
+        callbacks.on_text_delta = [this](const std::string& delta) {
+            push_event({StreamEvent::Kind::Text, delta});
+        };
+        callbacks.on_reasoning_delta = [this](const std::string& delta) {
+            push_event({StreamEvent::Kind::Reasoning, delta});
+        };
+        callbacks.on_permission_request =
+            [this](const std::string& request_id,
+                   const std::string& tool_name,
+                   const std::string& input_json,
+                   bool& allow_session) {
+                {
+                    std::lock_guard<std::mutex> lock(claude_approval_mutex_);
+                    claude_approval_pending_ = true;
+                    claude_approval_decision_ = false;
+                    claude_approval_allow_session_ = false;
+                }
+                StreamEvent event;
+                event.kind = StreamEvent::Kind::ClaudeApproval;
+                event.tool_id = request_id;
+                event.tool_name = tool_name;
+                event.data = input_json;
+                push_event(std::move(event));
+
+                std::unique_lock<std::mutex> lock(claude_approval_mutex_);
+                while (claude_approval_pending_ && !cancel_.load()) {
+                    claude_approval_cv_.wait_for(lock, std::chrono::milliseconds(100));
+                }
+                if (cancel_.load() || claude_approval_pending_) {
+                    claude_approval_pending_ = false;
+                    allow_session = false;
+                    return false;
+                }
+                allow_session = claude_approval_allow_session_;
+                return claude_approval_decision_;
+            };
+        callbacks.on_session_id = [this](const std::string& session_id) {
+            StreamEvent event;
+            event.kind = StreamEvent::Kind::SessionId;
+            event.data = session_id;
+            push_event(std::move(event));
+        };
+        callbacks.on_error = [this](const std::string& error) {
+            push_event({StreamEvent::Kind::Error, error});
+        };
+        callbacks.on_done = [this]() {
+            push_event({StreamEvent::Kind::Done, ""});
+        };
+        try {
+            net::run_claude_code(config,
+                                 prompt,
+                                 resume_session_id,
+                                 cancel_,
+                                 std::move(callbacks),
+                                 timeout_seconds);
+        }
+        catch (const std::exception& ex) {
+            push_event({StreamEvent::Kind::Error, ex.what()});
+            push_event({StreamEvent::Kind::Done, ""});
+        }
+    });
+
+    if (stream_timer_) {
+        lv_timer_delete(stream_timer_);
+    }
+    stream_timer_ = lv_timer_create(stream_timer_cb, 40, this);
+    view_model().set_hint("正在运行 Claude Code…");
+    view_model().set_hints("Esc 停止");
+}
+
 void ChatScreen::begin_round() {
+    if (view_model().model().chat_backend() == model::ChatBackend::LocalClaudeCode) {
+        begin_claude_round();
+        return;
+    }
     const auto* provider_ptr = view_model().model().active_provider();
     if (!provider_ptr) {
         return;
@@ -956,6 +1099,11 @@ void ChatScreen::push_event(StreamEvent event) {
 
 void ChatScreen::stop_stream(bool user_cancelled) {
     cancel_.store(true);
+    {
+        std::lock_guard<std::mutex> lock(claude_approval_mutex_);
+        claude_approval_pending_ = false;
+    }
+    claude_approval_cv_.notify_all();
     if (stream_timer_) {
         lv_timer_delete(stream_timer_);
         stream_timer_ = nullptr;
@@ -971,6 +1119,7 @@ void ChatScreen::stop_stream(bool user_cancelled) {
         tool_thread_.join();
     }
     tool_running_ = false;
+    claude_round_ = false;
     {
         std::lock_guard<std::mutex> lock(tool_mutex_);
         tool_result_done_ = false;
@@ -1055,6 +1204,12 @@ void ChatScreen::handle_stream_done() {
         return;
     }
 
+    pending_tools_.clear();
+    pending_tool_line_indexes_.clear();
+    approval_index_ = 0;
+    close_approval();
+    claude_round_ = false;
+    reset_claude_approval();
     persist_pending_assistant();
     view_model().model().set_generating(false);
     view_model().set_hint("Enter 发送");
@@ -1065,6 +1220,13 @@ void ChatScreen::handle_stream_done() {
 }
 
 void ChatScreen::process_next_approval() {
+    if (claude_round_) {
+        close_approval();
+        pending_tools_.clear();
+        pending_tool_line_indexes_.clear();
+        approval_index_ = 0;
+        return;
+    }
     if (tool_running_) {
         return;
     }
@@ -1203,6 +1365,21 @@ void ChatScreen::resolve_current_tool(bool approved, bool allow_session) {
     }
 
     auto& lines = view_model().model().chat_lines();
+    if (claude_round_) {
+        respond_claude_approval(approved, allow_session);
+        if (approval_index_ < pending_tool_line_indexes_.size()) {
+            const int line_index = pending_tool_line_indexes_[approval_index_];
+            if (line_index >= 0 && line_index < static_cast<int>(lines.size())) {
+                auto& line = lines[static_cast<std::size_t>(line_index)];
+                line.tool_done = true;
+                line.tool_denied = !approved;
+                persist_line(line);
+            }
+        }
+        ++approval_index_;
+        rebuild_messages();
+        return;
+    }
     const auto mark_line = [&](bool done, bool denied) {
         if (approval_index_ < pending_tool_line_indexes_.size()) {
             const int line_index = pending_tool_line_indexes_[approval_index_];
@@ -1529,6 +1706,49 @@ void ChatScreen::drain_events() {
             call.name = event.tool_name;
             call.arguments = event.data;
             stream_tools_[event.tool_index] = std::move(call);
+        }
+        else if (event.kind == StreamEvent::Kind::ClaudeApproval) {
+            auto& lines = view_model().model().chat_lines();
+            const std::string arguments = event.data.empty() ? "{}" : event.data;
+            const bool auto_allowed = session_allowed_tools_.count(event.tool_name) > 0;
+            model::ChatLine chip;
+            chip.role = model::ChatRole::Tool;
+            chip.tool_name = event.tool_name;
+            chip.text = net::summarize_tool_arguments(event.tool_name, arguments, 48);
+            chip.tool_done = auto_allowed;
+            chip.tool_denied = false;
+            const int line_index = static_cast<int>(lines.size());
+            lines.push_back(chip);
+            persist_line(lines.back());
+            if (auto_allowed) {
+                respond_claude_approval(true, false);
+                rebuild_messages();
+                changed = true;
+            }
+            else {
+                net::ToolCall call;
+                call.id = event.tool_id;
+                call.name = event.tool_name;
+                call.arguments = arguments;
+                pending_tools_.clear();
+                pending_tools_.push_back(std::move(call));
+                pending_tool_line_indexes_.clear();
+                pending_tool_line_indexes_.push_back(line_index);
+                approval_index_ = 0;
+                approval_focus_ = 0;
+                approval_detail_ = false;
+                rebuild_messages();
+                show_approval();
+            }
+        }
+        else if (event.kind == StreamEvent::Kind::SessionId) {
+            if (!event.data.empty()) {
+                std::string save_error;
+                if (!storage::save_claude_session_id(
+                        view_model().model().current_session_id(), event.data, save_error)) {
+                    LOG_WARN("failed to save Claude Code session id: {}", save_error);
+                }
+            }
         }
         else if (event.kind == StreamEvent::Kind::Error) {
             auto& lines = view_model().model().chat_lines();

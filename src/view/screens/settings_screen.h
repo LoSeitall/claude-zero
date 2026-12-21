@@ -20,7 +20,7 @@ protected:
     void build_content(lv_obj_t* content) override;
 
 private:
-    static constexpr int kRowCount = 8;
+    static constexpr int kRowCount = 10;
 
     void rebuild_rows();
     void refresh_selection();

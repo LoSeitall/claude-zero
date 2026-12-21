@@ -6,6 +6,7 @@
 
 #include "provider_store.h"
 
+#include "claude_config_store.h"
 #include "logger.h"
 
 #include <json-c/json.h>
@@ -203,6 +204,22 @@ bool load_providers(model::BaseModel& model, std::string& error) {
         bridge.enabled = json_bool(bridge_obj, "enabled", false);
         bridge.url = json_string(bridge_obj, "url", "");
     }
+
+    const auto backend = json_string(root, "chat_backend", "direct");
+    model.set_chat_backend(backend == "claude_code" ? model::ChatBackend::LocalClaudeCode
+                                                    : model::ChatBackend::DirectApi);
+    json_object* claude_obj = nullptr;
+    if (json_object_object_get_ex(root, "claude_code", &claude_obj) &&
+        json_object_is_type(claude_obj, json_type_object)) {
+        auto& claude = model.claude_code_config();
+        claude.executable = json_string(claude_obj, "executable", "");
+        claude.workspace = json_string(claude_obj, "workspace", "");
+        claude.base_url = json_string(claude_obj, "base_url", "");
+        claude.model = json_string(claude_obj, "model", "");
+    }
+    if (model.claude_code_config().workspace.empty()) {
+        model.claude_code_config().workspace = default_claude_workspace();
+    }
     json_object_put(root);
 
     if (!profiles.empty()) {
@@ -232,6 +249,13 @@ bool load_providers(model::BaseModel& model, std::string& error) {
                 const char* token = json_object_get_string(bridge_token);
                 if (token) {
                     model.bridge_config().token = token;
+                }
+            }
+            json_object* claude_token = nullptr;
+            if (json_object_object_get_ex(secrets, "claude_code_token", &claude_token)) {
+                const char* token = json_object_get_string(claude_token);
+                if (token) {
+                    model.claude_code_config().auth_token = token;
                 }
             }
         }
@@ -284,6 +308,11 @@ bool save_providers(const model::BaseModel& model, std::string& error) {
                                "bridge_token",
                                json_object_new_string(model.bridge_config().token.c_str()));
     }
+    if (!model.claude_code_config().auth_token.empty()) {
+        json_object_object_add(secrets,
+                               "claude_code_token",
+                               json_object_new_string(model.claude_code_config().auth_token.c_str()));
+    }
 
     json_object* agent = json_object_new_object();
     json_object_object_add(agent,
@@ -307,6 +336,27 @@ bool save_providers(const model::BaseModel& model, std::string& error) {
                            "url",
                            json_object_new_string(model.bridge_config().url.c_str()));
     json_object_object_add(root, "bridge", bridge);
+
+    json_object_object_add(
+        root,
+        "chat_backend",
+        json_object_new_string(model.chat_backend() == model::ChatBackend::LocalClaudeCode
+                                   ? "claude_code"
+                                   : "direct"));
+    json_object* claude = json_object_new_object();
+    json_object_object_add(claude,
+                           "executable",
+                           json_object_new_string(model.claude_code_config().executable.c_str()));
+    json_object_object_add(claude,
+                           "workspace",
+                           json_object_new_string(model.claude_code_config().workspace.c_str()));
+    json_object_object_add(claude,
+                           "base_url",
+                           json_object_new_string(model.claude_code_config().base_url.c_str()));
+    json_object_object_add(claude,
+                           "model",
+                           json_object_new_string(model.claude_code_config().model.c_str()));
+    json_object_object_add(root, "claude_code", claude);
 
     json_object* ui = json_object_new_object();
     json_object_object_add(ui, "language", json_object_new_string("zh-CN"));
