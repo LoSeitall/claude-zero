@@ -13,7 +13,9 @@
 #include "screenshot_service.h"
 #include "screen_manager.h"
 #include "provider_store.h"
+#include "mcp_store.h"
 #include "session_store.h"
+#include "skill_store.h"
 #include "base_viewmodel.h"
 #include "theme.h"
 #include "toast.h"
@@ -282,6 +284,8 @@ int Application::run() {
         else {
             logger::Logger::set_level(logger::LogLevel::INFO);
         }
+        view_model.model().skills() = storage::load_skills();
+        view_model.model().mcp_servers() = storage::load_mcp_servers();
         std::string session_error;
         if (storage::load_sessions(view_model.model(), session_error)) {
             LOG_INFO("loaded {} sessions from {}",

@@ -73,6 +73,7 @@ void ClaudeCodeScreen::build_content(lv_obj_t* content) {
 void ClaudeCodeScreen::rebuild_form() {
     lv_obj_clean(form_);
     input_ = nullptr;
+    note_ = nullptr;
 
     lv_obj_t* focus_row = nullptr;
     const char* labels[kRowCount] = {
@@ -193,6 +194,7 @@ void ClaudeCodeScreen::rebuild_form() {
     }
 
     auto* note = lv_label_create(form_);
+    note_ = note;
     lv_label_set_text(note,
                       "保存时写入 ~/.claude/settings.json 与 ~/.claude.json，"
                       "令牌只存入 0600 权限文件，不写入日志");
@@ -203,7 +205,13 @@ void ClaudeCodeScreen::rebuild_form() {
     lv_obj_set_style_pad_top(note, 2, 0);
     if (focus_row) {
         lv_obj_update_layout(form_);
-        lv_obj_scroll_to_view(focus_row, LV_ANIM_OFF);
+        // 说明文字位于保存行下方，聚焦最后一行时滚到底部，避免说明被裁掉。
+        if (focus_ == kRowCount - 1 && note_) {
+            lv_obj_scroll_to_view(note_, LV_ANIM_OFF);
+        }
+        else {
+            lv_obj_scroll_to_view(focus_row, LV_ANIM_OFF);
+        }
     }
 }
 

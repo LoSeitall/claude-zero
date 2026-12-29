@@ -334,6 +334,122 @@ const ClaudeCodeConfig& BaseModel::claude_code_config() const {
     return claude_code_config_;
 }
 
+std::vector<SkillConfig>& BaseModel::skills() {
+    return skills_;
+}
+
+const std::vector<SkillConfig>& BaseModel::skills() const {
+    return skills_;
+}
+
+SkillConfig* BaseModel::selected_skill() {
+    return selected_skill_ >= 0 && selected_skill_ < static_cast<int>(skills_.size())
+               ? &skills_[static_cast<std::size_t>(selected_skill_)]
+               : nullptr;
+}
+
+const SkillConfig* BaseModel::selected_skill() const {
+    return selected_skill_ >= 0 && selected_skill_ < static_cast<int>(skills_.size())
+               ? &skills_[static_cast<std::size_t>(selected_skill_)]
+               : nullptr;
+}
+
+int BaseModel::selected_skill_index() const {
+    return selected_skill_;
+}
+
+void BaseModel::select_skill(int index) {
+    if (skills_.empty()) {
+        selected_skill_ = 0;
+        return;
+    }
+    selected_skill_ = std::clamp(index, 0, static_cast<int>(skills_.size()) - 1);
+}
+
+void BaseModel::move_skill_selection(int delta) {
+    if (skills_.empty()) {
+        return;
+    }
+    const int count = static_cast<int>(skills_.size());
+    selected_skill_ = (selected_skill_ + delta + count) % count;
+}
+
+void BaseModel::add_skill(const SkillConfig& skill) {
+    skills_.push_back(skill);
+    selected_skill_ = static_cast<int>(skills_.size()) - 1;
+}
+
+void BaseModel::remove_skill(int index) {
+    if (index < 0 || index >= static_cast<int>(skills_.size())) {
+        return;
+    }
+    skills_.erase(skills_.begin() + index);
+    if (skills_.empty()) {
+        selected_skill_ = 0;
+    }
+    else {
+        selected_skill_ = std::clamp(index, 0, static_cast<int>(skills_.size()) - 1);
+    }
+}
+
+std::vector<McpServerConfig>& BaseModel::mcp_servers() {
+    return mcp_servers_;
+}
+
+const std::vector<McpServerConfig>& BaseModel::mcp_servers() const {
+    return mcp_servers_;
+}
+
+McpServerConfig* BaseModel::selected_mcp_server() {
+    return selected_mcp_ >= 0 && selected_mcp_ < static_cast<int>(mcp_servers_.size())
+               ? &mcp_servers_[static_cast<std::size_t>(selected_mcp_)]
+               : nullptr;
+}
+
+const McpServerConfig* BaseModel::selected_mcp_server() const {
+    return selected_mcp_ >= 0 && selected_mcp_ < static_cast<int>(mcp_servers_.size())
+               ? &mcp_servers_[static_cast<std::size_t>(selected_mcp_)]
+               : nullptr;
+}
+
+int BaseModel::selected_mcp_index() const {
+    return selected_mcp_;
+}
+
+void BaseModel::select_mcp(int index) {
+    if (mcp_servers_.empty()) {
+        selected_mcp_ = 0;
+        return;
+    }
+    selected_mcp_ = std::clamp(index, 0, static_cast<int>(mcp_servers_.size()) - 1);
+}
+
+void BaseModel::move_mcp_selection(int delta) {
+    if (mcp_servers_.empty()) {
+        return;
+    }
+    const int count = static_cast<int>(mcp_servers_.size());
+    selected_mcp_ = (selected_mcp_ + delta + count) % count;
+}
+
+void BaseModel::add_mcp_server(const McpServerConfig& server) {
+    mcp_servers_.push_back(server);
+    selected_mcp_ = static_cast<int>(mcp_servers_.size()) - 1;
+}
+
+void BaseModel::remove_mcp_server(int index) {
+    if (index < 0 || index >= static_cast<int>(mcp_servers_.size())) {
+        return;
+    }
+    mcp_servers_.erase(mcp_servers_.begin() + index);
+    if (mcp_servers_.empty()) {
+        selected_mcp_ = 0;
+    }
+    else {
+        selected_mcp_ = std::clamp(index, 0, static_cast<int>(mcp_servers_.size()) - 1);
+    }
+}
+
 std::string BaseModel::chat_title() const {
     const auto* session = selected_session();
     return session ? session->title : "新的会话";

@@ -45,6 +45,7 @@ private:
     model::ClaudeCodeConfig working_;
     lv_obj_t* form_{nullptr};
     lv_obj_t* input_{nullptr};
+    lv_obj_t* note_{nullptr};
     lv_timer_t* test_timer_{nullptr};
     std::thread test_thread_;
     std::mutex test_mutex_;

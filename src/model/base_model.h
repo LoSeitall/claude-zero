@@ -22,6 +22,10 @@ enum class AppPage {
     Pairing        = 6,
     Bridge         = 7,
     ClaudeCode     = 8,
+    Skills         = 9,
+    SkillEdit      = 10,
+    McpServers     = 11,
+    McpEdit        = 12,
 };
 
 enum class ChatBackend {
@@ -78,6 +82,25 @@ struct ClaudeCodeConfig {
     std::string base_url;
     std::string auth_token;
     std::string model;
+};
+
+struct SkillConfig {
+    std::string id;
+    std::string name;
+    std::string description;
+    std::string prompt;
+    std::string extra_frontmatter;
+    bool enabled{true};
+};
+
+struct McpServerConfig {
+    std::string id;
+    std::string name;
+    std::string transport{"http"};
+    std::string endpoint;
+    std::string args;
+    std::string token;
+    bool enabled{true};
 };
 
 struct ChatLine {
@@ -149,6 +172,26 @@ public:
     ClaudeCodeConfig& claude_code_config();
     const ClaudeCodeConfig& claude_code_config() const;
 
+    std::vector<SkillConfig>& skills();
+    const std::vector<SkillConfig>& skills() const;
+    SkillConfig* selected_skill();
+    const SkillConfig* selected_skill() const;
+    int selected_skill_index() const;
+    void select_skill(int index);
+    void move_skill_selection(int delta);
+    void add_skill(const SkillConfig& skill);
+    void remove_skill(int index);
+
+    std::vector<McpServerConfig>& mcp_servers();
+    const std::vector<McpServerConfig>& mcp_servers() const;
+    McpServerConfig* selected_mcp_server();
+    const McpServerConfig* selected_mcp_server() const;
+    int selected_mcp_index() const;
+    void select_mcp(int index);
+    void move_mcp_selection(int delta);
+    void add_mcp_server(const McpServerConfig& server);
+    void remove_mcp_server(int index);
+
     int test_step() const;
     void set_test_step(int step);
     bool test_success() const;
@@ -176,6 +219,11 @@ private:
     BridgeConfig bridge_config_;
     ChatBackend chat_backend_{ChatBackend::DirectApi};
     ClaudeCodeConfig claude_code_config_;
+
+    std::vector<SkillConfig> skills_;
+    int selected_skill_{0};
+    std::vector<McpServerConfig> mcp_servers_;
+    int selected_mcp_{0};
 
     int test_step_{0};
     bool test_success_{false};

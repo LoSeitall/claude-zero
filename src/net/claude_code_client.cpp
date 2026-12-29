@@ -8,6 +8,7 @@
 
 #include "claude_config_store.h"
 #include "logger.h"
+#include "mcp_store.h"
 
 #include <json-c/json.h>
 
@@ -541,6 +542,15 @@ ClaudeCodeRunResult run_claude_code(const model::ClaudeCodeConfig& config,
     if (!config.model.empty()) {
         args.push_back("--model");
         args.push_back(config.model);
+    }
+    const auto mcp_servers = storage::load_mcp_servers();
+    const bool has_enabled_mcp =
+        std::any_of(mcp_servers.begin(), mcp_servers.end(), [](const auto& server) {
+            return server.enabled && !server.endpoint.empty();
+        });
+    if (has_enabled_mcp) {
+        args.push_back("--mcp-config");
+        args.push_back(storage::claude_mcp_config_path());
     }
 
     auto env_strings = build_child_env(config);

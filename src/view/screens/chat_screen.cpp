@@ -1271,12 +1271,18 @@ void ChatScreen::start_bridge_tool(const net::ToolCall& call) {
     view_model().set_hint("工具执行中…");
     view_model().set_hints("Esc 停止");
     tool_thread_ = std::thread([this, bridge, call, timeout]() {
-        net::ToolResult result = net::execute_bridge_tool(bridge.url,
-                                                          bridge.token,
-                                                          call.name,
-                                                          call.arguments,
-                                                          timeout,
-                                                          &cancel_);
+        net::ToolResult result;
+        if (net::is_bridge_tool(call.name)) {
+            result = net::execute_bridge_tool(bridge.url,
+                                              bridge.token,
+                                              call.name,
+                                              call.arguments,
+                                              timeout,
+                                              &cancel_);
+        }
+        else {
+            result = net::execute_tool(call.name, call.arguments);
+        }
         std::lock_guard<std::mutex> lock(tool_mutex_);
         tool_result_ = std::move(result);
         tool_result_done_ = true;
@@ -1342,7 +1348,7 @@ void ChatScreen::tool_timer_cb(lv_timer_t* timer) {
     }
     const std::string result_text =
         result.ok ? result.output : ("工具执行失败：" + result.output);
-    LOG_INFO("bridge tool {} executed: ok={}", call.name, result.ok);
+    LOG_INFO("async tool {} executed: ok={}", call.name, result.ok);
 
     net::ChatMessage tool_msg;
     tool_msg.role = "tool";
@@ -1406,7 +1412,8 @@ void ChatScreen::resolve_current_tool(bool approved, bool allow_session) {
         return;
     }
 
-    if (bridge_ready() && net::is_bridge_tool(call.name)) {
+    const bool is_mcp_tool = call.name == "mcp_list_tools" || call.name == "mcp_call";
+    if ((bridge_ready() && net::is_bridge_tool(call.name)) || is_mcp_tool) {
         if (approval_index_ < pending_tool_line_indexes_.size()) {
             const int line_index = pending_tool_line_indexes_[approval_index_];
             if (line_index >= 0 && line_index < static_cast<int>(lines.size())) {
@@ -1415,7 +1422,7 @@ void ChatScreen::resolve_current_tool(bool approved, bool allow_session) {
                 line.tool_denied = false;
             }
         }
-        LOG_INFO("tool {} dispatched to bridge", call.name);
+        LOG_INFO("tool {} dispatched async", call.name);
         start_bridge_tool(call);
         return;
     }

@@ -6,6 +6,10 @@
 
 #include "agent_tools.h"
 
+#include "mcp_client.h"
+#include "mcp_store.h"
+#include "skill_store.h"
+
 #include <json-c/json.h>
 
 #include <algorithm>
@@ -358,6 +362,57 @@ ToolResult tool_list_files(const std::string& arguments_json) {
     return result;
 }
 
+std::string lower_copy(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return value;
+}
+
+const model::SkillConfig* find_enabled_skill(const std::string& key) {
+    if (key.empty()) {
+        return nullptr;
+    }
+    const auto skills = storage::load_skills();
+    const auto lower_key = lower_copy(key);
+    static thread_local model::SkillConfig found;
+    for (const auto& skill : skills) {
+        if (!skill.enabled) {
+            continue;
+        }
+        if (skill.id == key || skill.name == key || lower_copy(skill.name) == lower_key ||
+            lower_copy(skill.id) == lower_key) {
+            found = skill;
+            return &found;
+        }
+    }
+    return nullptr;
+}
+
+const model::McpServerConfig* find_enabled_server(const std::string& key) {
+    if (key.empty()) {
+        return nullptr;
+    }
+    const auto servers = storage::load_mcp_servers();
+    const auto lower_key = lower_copy(key);
+    static thread_local model::McpServerConfig found;
+    for (const auto& server : servers) {
+        if (!server.enabled) {
+            continue;
+        }
+        if (server.id == key || server.name == key || lower_copy(server.name) == lower_key ||
+            lower_copy(server.id) == lower_key) {
+            found = server;
+            return &found;
+        }
+    }
+    return nullptr;
+}
+
+std::string truncate_text(const std::string& text, std::size_t max_bytes) {
+    return truncate_utf8(text, max_bytes);
+}
+
 } // namespace
 
 std::vector<ToolDefinition> default_tools() {
@@ -402,17 +457,71 @@ std::vector<ToolDefinition> bridge_tools() {
 
 std::vector<ToolDefinition> tools_for_request(bool bridge_enabled) {
     auto tools = default_tools();
-    if (!bridge_enabled) {
-        return tools;
+    if (bridge_enabled) {
+        tools.erase(std::remove_if(tools.begin(),
+                                   tools.end(),
+                                   [](const ToolDefinition& tool) {
+                                       return tool.name == "list_files";
+                                   }),
+                    tools.end());
+        const auto remote = bridge_tools();
+        tools.insert(tools.end(), remote.begin(), remote.end());
     }
-    tools.erase(std::remove_if(tools.begin(),
-                               tools.end(),
-                               [](const ToolDefinition& tool) {
-                                   return tool.name == "list_files";
-                               }),
-                tools.end());
-    const auto remote = bridge_tools();
-    tools.insert(tools.end(), remote.begin(), remote.end());
+
+    std::string skill_names;
+    for (const auto& skill : storage::load_skills()) {
+        if (!skill.enabled) {
+            continue;
+        }
+        if (!skill_names.empty()) {
+            skill_names += "、";
+        }
+        skill_names += skill.name;
+        if (!skill.id.empty() && skill.id != skill.name) {
+            skill_names += "（" + skill.id + "）";
+        }
+    }
+    if (!skill_names.empty()) {
+        ToolDefinition skill_tool;
+        skill_tool.name = "Skill";
+        skill_tool.description =
+            "加载一个已启用的技能并返回其完整使用说明，然后按说明完成任务。可用技能：" +
+            truncate_text(skill_names, 400);
+        skill_tool.parameters_json =
+            R"({"type":"object","properties":{"skill":{"type":"string","description":"技能名称或标识"},"args":{"type":"string","description":"可选的任务参数"}},"required":["skill"],"additionalProperties":false})";
+        tools.push_back(std::move(skill_tool));
+    }
+
+    std::string server_names;
+    for (const auto& server : storage::load_mcp_servers()) {
+        if (!server.enabled) {
+            continue;
+        }
+        if (!server_names.empty()) {
+            server_names += "、";
+        }
+        server_names += server.name;
+        if (!server.id.empty() && server.id != server.name) {
+            server_names += "（" + server.id + "）";
+        }
+    }
+    if (!server_names.empty()) {
+        ToolDefinition list_tool;
+        list_tool.name = "mcp_list_tools";
+        list_tool.description = "列出指定 MCP 服务提供的工具及参数结构。可用服务：" +
+                                truncate_text(server_names, 300);
+        list_tool.parameters_json =
+            R"({"type":"object","properties":{"server":{"type":"string","description":"MCP 服务名称或标识"}},"required":["server"],"additionalProperties":false})";
+        tools.push_back(std::move(list_tool));
+
+        ToolDefinition call_tool;
+        call_tool.name = "mcp_call";
+        call_tool.description = "调用指定 MCP 服务上的工具并返回结果。可用服务：" +
+                                truncate_text(server_names, 300);
+        call_tool.parameters_json =
+            R"({"type":"object","properties":{"server":{"type":"string","description":"MCP 服务名称或标识"},"tool":{"type":"string","description":"工具名称"},"arguments":{"type":"object","description":"传给 MCP 工具的参数对象"}},"required":["server","tool"],"additionalProperties":false})";
+        tools.push_back(std::move(call_tool));
+    }
     return tools;
 }
 
@@ -476,6 +585,108 @@ ToolResult execute_tool(const std::string& name, const std::string& arguments_js
         return tool_list_files(arguments_json);
     }
     ToolResult result;
+    if (name == "Skill") {
+        json_object* args = parse_json(arguments_json.empty() ? "{}" : arguments_json);
+        const bool is_object = args && json_object_is_type(args, json_type_object);
+        const std::string key = is_object ? json_string(args, "skill") : "";
+        const std::string extra = is_object ? json_string(args, "args") : "";
+        if (args) {
+            json_object_put(args);
+        }
+        const auto* skill = find_enabled_skill(key);
+        if (!skill) {
+            result.output = key.empty() ? "缺少技能名称" : ("技能不存在或未启用：" + key);
+            return result;
+        }
+        std::ostringstream out;
+        out << "# 技能：" << skill->name << "\n";
+        if (!skill->description.empty()) {
+            out << "说明：" << skill->description << "\n";
+        }
+        if (!extra.empty()) {
+            out << "调用参数：" << extra << "\n";
+        }
+        out << "\n" << skill->prompt;
+        result.ok = true;
+        result.output = truncate_text(out.str(), 24000);
+        return result;
+    }
+    if (name == "mcp_list_tools") {
+        json_object* args = parse_json(arguments_json.empty() ? "{}" : arguments_json);
+        const bool is_object = args && json_object_is_type(args, json_type_object);
+        const std::string key = is_object ? json_string(args, "server") : "";
+        if (args) {
+            json_object_put(args);
+        }
+        const auto* server = find_enabled_server(key);
+        if (!server) {
+            result.output = key.empty() ? "缺少 MCP 服务名称" : ("MCP 服务不存在或未启用：" + key);
+            return result;
+        }
+        std::string error;
+        const auto tools = list_mcp_tools(*server, error);
+        if (!error.empty()) {
+            result.output = error;
+            return result;
+        }
+        std::ostringstream out;
+        if (tools.empty()) {
+            out << "MCP 服务 " << server->name << " 没有提供工具。";
+        }
+        else {
+            out << "MCP 服务 " << server->name << " 的可用工具：" << tools.size() << " 个";
+            for (const auto& tool : tools) {
+                out << "\n- " << tool.name;
+                if (!tool.description.empty()) {
+                    out << "：" << tool.description;
+                }
+                out << "\n  参数：" << tool.input_schema_json;
+            }
+        }
+        result.ok = true;
+        result.output = truncate_text(out.str(), 20000);
+        return result;
+    }
+    if (name == "mcp_call") {
+        json_object* args = parse_json(arguments_json.empty() ? "{}" : arguments_json);
+        const bool is_object = args && json_object_is_type(args, json_type_object);
+        const std::string key = is_object ? json_string(args, "server") : "";
+        const std::string tool_name = is_object ? json_string(args, "tool") : "";
+        std::string call_arguments = "{}";
+        if (is_object) {
+            json_object* call_args = nullptr;
+            if (json_object_object_get_ex(args, "arguments", &call_args)) {
+                if (json_object_is_type(call_args, json_type_object)) {
+                    const char* text = json_object_to_json_string_ext(call_args, JSON_C_TO_STRING_PLAIN);
+                    if (text) {
+                        call_arguments = text;
+                    }
+                }
+                else if (json_object_is_type(call_args, json_type_string)) {
+                    const char* text = json_object_get_string(call_args);
+                    if (text && text[0] != '\0') {
+                        call_arguments = text;
+                    }
+                }
+            }
+        }
+        if (args) {
+            json_object_put(args);
+        }
+        const auto* server = find_enabled_server(key);
+        if (!server) {
+            result.output = key.empty() ? "缺少 MCP 服务名称" : ("MCP 服务不存在或未启用：" + key);
+            return result;
+        }
+        if (tool_name.empty()) {
+            result.output = "缺少 MCP 工具名称";
+            return result;
+        }
+        const auto called = call_mcp_tool(*server, tool_name, call_arguments);
+        result.ok = called.ok;
+        result.output = truncate_text(called.output, 20000);
+        return result;
+    }
     result.output = "未知工具：" + name;
     return result;
 }
@@ -577,6 +788,18 @@ std::string summarize_tool_arguments(const std::string& name,
     }
     else if (name == "Skill") {
         summary = is_object ? json_string(args, "skill") : "";
+        const auto extra = is_object ? json_string(args, "args") : "";
+        if (!extra.empty()) {
+            summary += " · " + extra;
+        }
+    }
+    else if (name == "mcp_list_tools") {
+        summary = is_object ? json_string(args, "server") : "";
+    }
+    else if (name == "mcp_call") {
+        const auto server = is_object ? json_string(args, "server") : "";
+        const auto tool = is_object ? json_string(args, "tool") : "";
+        summary = server + " / " + tool;
     }
     if (args) {
         json_object_put(args);
@@ -603,7 +826,8 @@ ToolRisk tool_risk_level(const std::string& name) {
         name == "list_files" || name == "read_file" ||
         name == "search_files" || name == "git_status" ||
         name == "git_diff" || name == "Read" || name == "Glob" ||
-        name == "Grep" || name == "LS" || name == "NotebookRead") {
+        name == "Grep" || name == "LS" || name == "NotebookRead" ||
+        name == "mcp_list_tools") {
         return ToolRisk::Low;
     }
     return ToolRisk::High;
@@ -624,6 +848,9 @@ std::string tool_risk_label(const std::string& name) {
             }
             if (name == "Task" || name == "Skill") {
                 return "高风险 · 自动任务";
+            }
+            if (name == "mcp_call") {
+                return "高风险 · 外部工具";
             }
             return "未知工具";
     }
@@ -673,7 +900,13 @@ std::string tool_impact_text(const std::string& name) {
         return "访问外部网络地址或进行网络搜索。";
     }
     if (name == "Task" || name == "Skill") {
-        return "启动 Claude Code 子任务或技能，可能继续调用其他工具。";
+        return "加载并执行已启用的技能说明，可能继续调用其他工具。";
+    }
+    if (name == "mcp_list_tools") {
+        return "连接指定的 MCP 服务并读取其工具列表，不执行工具。";
+    }
+    if (name == "mcp_call") {
+        return "通过指定的 MCP 服务调用外部工具，可能访问网络或修改数据。";
     }
     return "未知工具，将拒绝执行。";
 }

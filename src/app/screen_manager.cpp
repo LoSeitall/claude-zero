@@ -9,11 +9,15 @@
 #include "bridge_screen.h"
 #include "chat_screen.h"
 #include "claude_code_screen.h"
+#include "mcp_edit_screen.h"
+#include "mcp_list_screen.h"
 #include "pairing_screen.h"
 #include "provider_edit_screen.h"
 #include "provider_list_screen.h"
 #include "session_list_screen.h"
 #include "settings_screen.h"
+#include "skill_edit_screen.h"
+#include "skill_list_screen.h"
 #include "test_connection_screen.h"
 
 namespace app {
@@ -105,6 +109,18 @@ void ScreenManager::show_page(model::AppPage page) {
             break;
         case model::AppPage::ClaudeCode:
             load_screen(std::make_unique<screen::ClaudeCodeScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::Skills:
+            load_screen(std::make_unique<screen::SkillListScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::SkillEdit:
+            load_screen(std::make_unique<screen::SkillEditScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::McpServers:
+            load_screen(std::make_unique<screen::McpListScreen>(view_model_, assets_));
+            break;
+        case model::AppPage::McpEdit:
+            load_screen(std::make_unique<screen::McpEditScreen>(view_model_, assets_));
             break;
         case model::AppPage::Sessions:
         default:

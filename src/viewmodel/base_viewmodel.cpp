@@ -106,7 +106,13 @@ model::AppPage BaseViewModel::page_parent(model::AppPage page) const {
         case model::AppPage::Pairing:
         case model::AppPage::Bridge:
         case model::AppPage::ClaudeCode:
+        case model::AppPage::Skills:
+        case model::AppPage::McpServers:
             return model::AppPage::Settings;
+        case model::AppPage::SkillEdit:
+            return model::AppPage::Skills;
+        case model::AppPage::McpEdit:
+            return model::AppPage::McpServers;
         case model::AppPage::Settings:
         case model::AppPage::Sessions:
         default:
@@ -196,6 +202,44 @@ void BaseViewModel::show_bridge() {
 
 void BaseViewModel::show_claude_code() {
     show_page(model::AppPage::ClaudeCode);
+}
+
+void BaseViewModel::show_skills() {
+    show_page(model::AppPage::Skills);
+}
+
+void BaseViewModel::edit_selected_skill() {
+    if (model_.selected_skill()) {
+        skill_edit_new_ = false;
+        show_page(model::AppPage::SkillEdit);
+    }
+}
+
+void BaseViewModel::set_skill_edit_new(bool is_new) {
+    skill_edit_new_ = is_new;
+}
+
+bool BaseViewModel::skill_edit_new() const {
+    return skill_edit_new_;
+}
+
+void BaseViewModel::show_mcp_servers() {
+    show_page(model::AppPage::McpServers);
+}
+
+void BaseViewModel::edit_selected_mcp_server() {
+    if (model_.selected_mcp_server()) {
+        mcp_edit_new_ = false;
+        show_page(model::AppPage::McpEdit);
+    }
+}
+
+void BaseViewModel::set_mcp_edit_new(bool is_new) {
+    mcp_edit_new_ = is_new;
+}
+
+bool BaseViewModel::mcp_edit_new() const {
+    return mcp_edit_new_;
 }
 
 void BaseViewModel::select_next_provider() {

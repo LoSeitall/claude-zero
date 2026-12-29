@@ -61,6 +61,14 @@ public:
     void show_pairing();
     void show_bridge();
     void show_claude_code();
+    void show_skills();
+    void edit_selected_skill();
+    void set_skill_edit_new(bool is_new);
+    bool skill_edit_new() const;
+    void show_mcp_servers();
+    void edit_selected_mcp_server();
+    void set_mcp_edit_new(bool is_new);
+    bool mcp_edit_new() const;
 
     void select_next_provider();
     void select_previous_provider();
@@ -90,6 +98,8 @@ private:
     reactive::IntSubject current_page_subject_;
     reactive::BoolSubject quit_requested_subject_;
     bool provider_edit_new_{false};
+    bool skill_edit_new_{false};
+    bool mcp_edit_new_{false};
 };
 
 } // namespace viewmodel
